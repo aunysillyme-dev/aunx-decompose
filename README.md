@@ -1,6 +1,13 @@
 # Decompose (aunx-decompose)
 
-[![npm](https://img.shields.io/npm/v/aunx-decompose)](https://www.npmjs.com/package/aunx-decompose) [![skills.sh](https://img.shields.io/badge/skills.sh-decompose-3DF07A)](https://skills.sh/aunysillyme-dev/aunx-skills/decompose) [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/readme/wordmark-dark.svg">
+  <img src="docs/readme/wordmark-light.svg" alt="aunx-decompose wordmark" width="343">
+</picture>
+
+[![npm](https://img.shields.io/npm/v/aunx-decompose?style=flat-square&logo=npm&logoColor=3DF07A&labelColor=0E1712&color=0E1712)](https://www.npmjs.com/package/aunx-decompose)
+[![skills.sh](https://img.shields.io/badge/skills.sh-decompose-0E1712?style=flat-square&labelColor=0E1712&logoColor=3DF07A)](https://skills.sh/aunysillyme-dev/aunx-skills/decompose)
+[![License: MIT](https://img.shields.io/badge/license-MIT-0E1712?style=flat-square&labelColor=0E1712&logo=opensourceinitiative&logoColor=3DF07A)](LICENSE)
 
 ![A 14-second tour of Decompose: the ask split into clauses, units grouped into parallel waves by real data edges, the checker printing PLAN valid with the advisor gate and critical path, the checks that reject bad plans, and the closing card with the npm install command.](https://raw.githubusercontent.com/aunysillyme-dev/aunx-decompose/main/docs/aunx-decompose-trailer.gif)
 
@@ -20,11 +27,26 @@ Version 0.2.0 adds **unit maps**, a fuller planning method:
 
 The simpler step plans from 0.1.0 still work unchanged.
 
-## When to use it
+<img src="docs/readme/divider.svg" alt="Green section divider" width="960">
 
-Use it when a task has several steps, some can run in parallel, more than one agent or subagent may edit files, or you want a plan a script can verify. Skip it for a single-step task or a prose outline. It works alongside plan mode and to-do lists and does not replace them.
+<a id="when-to-use-it"></a>
 
-## Install
+## <picture><source media="(prefers-color-scheme: light)" srcset="docs/readme/section-01-light.svg"><img src="docs/readme/section-01.svg" alt="01 / When to use it" width="550" height="40"></picture>
+
+Use it when:
+
+- a task has several steps.
+- some can run in parallel.
+- more than one agent or subagent may edit files.
+- you want a plan a script can verify.
+
+Skip it for a single-step task or a prose outline. It works alongside plan mode and to-do lists and does not replace them.
+
+<img src="docs/readme/divider.svg" alt="Green section divider" width="960">
+
+<a id="install"></a>
+
+## <picture><source media="(prefers-color-scheme: light)" srcset="docs/readme/section-02-light.svg"><img src="docs/readme/section-02.svg" alt="02 / Install" width="550" height="40"></picture>
 
 One repository, one skill, a wrapper for each agent. Pick yours:
 
@@ -41,7 +63,11 @@ One repository, one skill, a wrapper for each agent. Pick yours:
 
 ### Skill only, from npm
 
-`npx aunx-decompose install` copies the skill into an agent's skills folder. It defaults to Claude Code. Name another agent with `--agent`, repeat the flag for several, or use `all`:
+`npx aunx-decompose install` copies the skill into an agent's skills folder.
+
+- It defaults to Claude Code.
+- Name another agent with `--agent`.
+- Repeat the flag for several, or use `all`:
 
 ```
 npx aunx-decompose install --agent codex
@@ -59,7 +85,8 @@ npx aunx-decompose install --agent all
 | `copilot` | `~/.copilot/skills` | `.github/skills` |
 | `qwen` | `~/.qwen/skills` | `.qwen/skills` |
 
-`--force` replaces an existing copy. `npx aunx-decompose check --plan plan.json` runs the checker without installing anything.
+- `--force` replaces an existing copy.
+- `npx aunx-decompose check --plan plan.json` runs the checker without installing anything.
 
 ### From skills.sh
 
@@ -67,13 +94,22 @@ npx aunx-decompose install --agent all
 npx skills add aunysillyme-dev/aunx-skills --skill decompose
 ```
 
-Listed at [skills.sh](https://skills.sh/aunysillyme-dev/aunx-skills/decompose). The CLI asks which agent to install into.
+- Listed at [skills.sh](https://skills.sh/aunysillyme-dev/aunx-skills/decompose).
+- The CLI asks which agent to install into.
 
 ### Use it
 
-Type `/decompose <task>` in Claude Code (namespaced as `/decompose:decompose`), Gemini CLI and Hermes, `$decompose` in Codex, or ask any agent to split a task into steps, plan dependencies, or check write-path overlap. Decompose plans work and does not execute the plan.
+- Type `/decompose <task>` in Claude Code (namespaced as `/decompose:decompose`), Gemini CLI and Hermes.
+- Type `$decompose` in Codex.
+- Or ask any agent to split a task into steps, plan dependencies, or check write-path overlap.
 
-## Unit map example
+Decompose plans work and does not execute the plan.
+
+<img src="docs/readme/divider.svg" alt="Green section divider" width="960">
+
+<a id="unit-map-example"></a>
+
+## <picture><source media="(prefers-color-scheme: light)" srcset="docs/readme/section-03-light.svg"><img src="docs/readme/section-03.svg" alt="03 / Unit map example" width="550" height="40"></picture>
 
 From the root of this repository:
 
@@ -107,11 +143,23 @@ Clause coverage:
   C3 (recommend one): S4
 ```
 
-The advisor gate fired because S1 is read by three units. The bundled `patch.json` is a sample review: it splits S4 into a draft and a citation check. Apply it with `--apply-patch skills/decompose/examples/patch.json`. Add `--json` for machine-readable output. The model, machine and runner-up columns stay empty until you pick them by the method in [references/picking.md](skills/decompose/references/picking.md).
+- The advisor gate fired because S1 is read by three units.
+- The bundled `patch.json` is a sample review: it splits S4 into a draft and a citation check. Apply it with `--apply-patch skills/decompose/examples/patch.json`.
+- Add `--json` for machine-readable output.
+- The model, machine and runner-up columns stay empty until you pick them by the method in [references/picking.md](skills/decompose/references/picking.md).
 
-Unit map exit codes: `0` valid, `2` every error listed, including unknown types or speeds, clause gaps, false or missing edges, cycles, substeps more than one level deep, and overlapping writes between units that could run at the same time. Dispatch and gate thresholds live under `plan_defaults` in the bundled `recipes.json`; override any of them in your own recipe store.
+Unit map exit codes:
 
-## Step plan example
+- `0` valid.
+- `2` every error listed, including unknown types or speeds, clause gaps, false or missing edges, cycles, substeps more than one level deep, and overlapping writes between units that could run at the same time.
+
+Dispatch and gate thresholds live under `plan_defaults` in the bundled `recipes.json`; override any of them in your own recipe store.
+
+<img src="docs/readme/divider.svg" alt="Green section divider" width="960">
+
+<a id="step-plan-example"></a>
+
+## <picture><source media="(prefers-color-scheme: light)" srcset="docs/readme/section-04-light.svg"><img src="docs/readme/section-04.svg" alt="04 / Step plan example" width="550" height="40"></picture>
 
 From the root of this repository, create `CARD.md`:
 
@@ -156,10 +204,11 @@ Actual output, exit 0:
 ]
 ```
 
-Each outer array entry is a wave. Independent steps share a wave; every
-prerequisite finishes in an earlier wave. Resource and tool availability still
-limit execution. Bundled card recipes are `build`, `fix`, `research`, `read`,
-and `audit`. Set `ship: no` or `push: no` in a card to omit shipping.
+- Each outer array entry is a wave.
+- Independent steps share a wave; every prerequisite finishes in an earlier wave.
+- Resource and tool availability still limit execution.
+- Bundled card recipes are `build`, `fix`, `research`, `read`, and `audit`.
+- Set `ship: no` or `push: no` in a card to omit shipping.
 
 For a custom plan, create a fresh temporary directory:
 
@@ -168,38 +217,50 @@ steps_dir=$(mktemp -d) || exit 1
 steps_file="$steps_dir/steps.json"
 ```
 
-Write the plan to that new `"$steps_file"` path using the schema in
-[SKILL.md](skills/decompose/SKILL.md). Never overwrite an
-existing file. Use the same path for each command:
+Write the plan to that new `"$steps_file"` path using the schema in [SKILL.md](skills/decompose/SKILL.md). Never overwrite an existing file. Use the same path for each command:
 
 ```bash
 python3 skills/decompose/scripts/decompose.py --validate "$steps_file" --waves
 python3 skills/decompose/scripts/decompose.py --validate "$steps_file" --save-recipe my-plan
 ```
 
-Step plan exit codes: `0` valid, `2` error, `3` no matching card recipe (a schema is printed
-so Claude can write the steps). Validation checks the required fields, known
-kinds, unique IDs, known dependencies, cycles, absolute write paths, and
-write-path overlap, including parent/child paths, symlink aliases, and existing
-paths that refer to the same file. Each part of a resolved path is normalized
-to Unicode NFC and case-folded, so paths differing only by Unicode normalization
-or letter case are conservatively rejected even when they do not yet exist or
-the filesystem treats them as distinct.
-Overlapping writes are rejected even between dependent steps. Combine those
-writes into one step. Empty `paths` declares no writes.
+Step plan exit codes:
 
-Recipes save to `$DECOMPOSE_RECIPES` or `~/.claude/decompose/recipes.json`,
-creating directories as needed. User recipes override bundled recipes by name;
-`tools_by_kind` and `scopes` merge by kind. Saved names must be new. Saved
-steps retain their literal inputs and paths. The helper never writes recipes
-inside the plugin directory, including case variants and directory aliases.
-Concurrent saves hold an exclusive lock beside the recipe store across reading,
-checking names, merging, and atomic replacement. On systems without `fcntl`, an
-exclusive lock file retries for up to 10 seconds, then reports an error. A stale
-lock file left by an interrupted save on those systems must be removed before
-saving again.
+- `0` valid.
+- `2` error.
+- `3` no matching card recipe (a schema is printed so Claude can write the steps).
 
-## What it runs and writes
+Validation checks:
+
+- the required fields.
+- known kinds.
+- unique IDs.
+- known dependencies.
+- cycles.
+- absolute write paths.
+- write-path overlap, including parent/child paths, symlink aliases, and existing paths that refer to the same file.
+
+Path rules:
+
+- Each part of a resolved path is normalized to Unicode NFC and case-folded, so paths differing only by Unicode normalization or letter case are conservatively rejected even when they do not yet exist or the filesystem treats them as distinct.
+- Overlapping writes are rejected even between dependent steps. Combine those writes into one step.
+- Empty `paths` declares no writes.
+
+Recipes:
+
+- Recipes save to `$DECOMPOSE_RECIPES` or `~/.claude/decompose/recipes.json`, creating directories as needed.
+- User recipes override bundled recipes by name; `tools_by_kind` and `scopes` merge by kind.
+- Saved names must be new.
+- Saved steps retain their literal inputs and paths.
+- The helper never writes recipes inside the plugin directory, including case variants and directory aliases.
+- Concurrent saves hold an exclusive lock beside the recipe store across reading, checking names, merging, and atomic replacement.
+- On systems without `fcntl`, an exclusive lock file retries for up to 10 seconds, then reports an error. A stale lock file left by an interrupted save on those systems must be removed before saving again.
+
+<img src="docs/readme/divider.svg" alt="Green section divider" width="960">
+
+<a id="what-it-runs-and-writes"></a>
+
+## <picture><source media="(prefers-color-scheme: light)" srcset="docs/readme/section-05-light.svg"><img src="docs/readme/section-05.svg" alt="05 / What it runs and writes" width="550" height="40"></picture>
 
 - Claude runs one Python 3 script, `skills/decompose/scripts/decompose.py`, on the files you name. It uses only the standard library.
 - It makes no network requests, sends no data anywhere, installs no packages, and starts no other programs. The plugin has no hooks and no MCP servers.
@@ -208,7 +269,11 @@ saving again.
 - It writes only when you save a recipe: to `$DECOMPOSE_RECIPES` or `~/.claude/decompose/recipes.json`, plus a `.lock` file and a temporary file beside it. It never writes inside the plugin folder.
 - Claude is told to keep its working `steps.json` in a new temporary directory, so it does not overwrite your files.
 
-## Step kinds
+<img src="docs/readme/divider.svg" alt="Green section divider" width="960">
+
+<a id="step-kinds"></a>
+
+## <picture><source media="(prefers-color-scheme: light)" srcset="docs/readme/section-06-light.svg"><img src="docs/readme/section-06.svg" alt="06 / Step kinds" width="550" height="40"></picture>
 
 | Kind | Purpose |
 | --- | --- |
@@ -225,45 +290,68 @@ saving again.
 | `read` | Read supplied material. |
 | `audit` | Review supplied material. |
 
-Only `code` and `ship` are write kinds. Their `paths` must be absolute and
-disjoint across steps. Tool names describe required capabilities, not installed
-integrations. Bundled search and fetch steps request `web`.
+- Only `code` and `ship` are write kinds.
+- Their `paths` must be absolute and disjoint across steps.
+- Tool names describe required capabilities, not installed integrations.
+- Bundled search and fetch steps request `web`.
 
-## Questions
+<img src="docs/readme/divider.svg" alt="Green section divider" width="960">
+
+<a id="questions"></a>
+
+## <picture><source media="(prefers-color-scheme: light)" srcset="docs/readme/section-07-light.svg"><img src="docs/readme/section-07.svg" alt="07 / Questions" width="550" height="40"></picture>
 
 ### What does Decompose do?
 
-It turns a task into small units with dependencies, checks the map, and prints the units grouped into parallel waves with a plan table, a critical path and clause coverage. It plans work and never runs it.
+- It turns a task into small units with dependencies, checks the map, and prints the units grouped into parallel waves with a plan table, a critical path and clause coverage.
+- It plans work and never runs it.
 
 ### When does the advisor review fire?
 
-When the map has more than 5 steps, 12 or more units, a nearly serial shape, or a unit read by 3 or more others. These are defaults you can tune.
+- When the map has more than 5 steps, 12 or more units, a nearly serial shape, or a unit read by 3 or more others.
+- These are defaults you can tune.
 
 ### Are the speed figures measured?
 
-No. The critical path and serial estimate come from the minutes you put on each unit. The formulas in the picking reference are illustrative and meant to be calibrated against your own runs.
+- No. The critical path and serial estimate come from the minutes you put on each unit.
+- The formulas in the picking reference are illustrative and meant to be calibrated against your own runs.
 
 ### Does it send my tasks anywhere?
 
-No. It makes no network requests and has no hooks or MCP servers. It writes only when you save a recipe.
+- No. It makes no network requests and has no hooks or MCP servers.
+- It writes only when you save a recipe.
 
 ### What counts as a conflict between two steps?
 
-Two steps that write to the same file, or to a parent and a child path. Paths are compared without regard to letter case or Unicode form. Decompose rejects the plan and names both steps, so you can merge them into one step.
+- Two steps that write to the same file, or to a parent and a child path.
+- Paths are compared without regard to letter case or Unicode form.
+- Decompose rejects the plan and names both steps, so you can merge them into one step.
 
 ### Which agents does it support?
 
-Claude Code, Codex CLI, Gemini CLI, Cursor and GitHub Copilot CLI as a plugin or extension, and OpenCode and Qwen Code as a skill. Hermes Agent packaging is included, and it is [listed in the Hermes plugin catalog](https://hermes-agent.nousresearch.com/marketplace/aunx-decompose). Any other agent that reads SKILL.md files and can run Python 3.8 can use the skill too. The Claude Code, Codex CLI, Gemini CLI and Copilot CLI packages are installed and checked with each agent's own CLI. Cursor, OpenCode and Qwen Code follow each agent's published format.
+- Claude Code, Codex CLI, Gemini CLI, Cursor and GitHub Copilot CLI as a plugin or extension, and OpenCode and Qwen Code as a skill.
+- Hermes Agent packaging is included, and it is [listed in the Hermes plugin catalog](https://hermes-agent.nousresearch.com/marketplace/aunx-decompose).
+- Any other agent that reads SKILL.md files and can run Python 3.8 can use the skill too.
+- The Claude Code, Codex CLI, Gemini CLI and Copilot CLI packages are installed and checked with each agent's own CLI.
+- Cursor, OpenCode and Qwen Code follow each agent's published format.
 
 ### How do I install it with npm or skills.sh?
 
-Run `npx aunx-decompose install` to copy the skill to `~/.claude/skills/decompose`, add `--agent <name>` for Codex, Gemini CLI, Cursor, OpenCode, Copilot CLI or Qwen Code, or run `npx skills add aunysillyme-dev/aunx-skills --skill decompose` to install it from skills.sh into the agent you pick. All of them install the same skill as the plugin.
+- Run `npx aunx-decompose install` to copy the skill to `~/.claude/skills/decompose`.
+- Add `--agent <name>` for Codex, Gemini CLI, Cursor, OpenCode, Copilot CLI or Qwen Code.
+- Or run `npx skills add aunysillyme-dev/aunx-skills --skill decompose` to install it from skills.sh into the agent you pick.
+- All of them install the same skill as the plugin.
 
 ### How is it different from plan mode or a to-do list?
 
-Plan mode and to-do lists hold a plan. Decompose checks one: a script rejects cycles, false or missing data edges, clauses with no unit and overlapping writes, then computes the waves and the critical path from the units' own data.
+- Plan mode and to-do lists hold a plan.
+- Decompose checks one: a script rejects cycles, false or missing data edges, clauses with no unit and overlapping writes, then computes the waves and the critical path from the units' own data.
 
-## Development
+<img src="docs/readme/divider.svg" alt="Green section divider" width="960">
+
+<a id="development"></a>
+
+## <picture><source media="(prefers-color-scheme: light)" srcset="docs/readme/section-08-light.svg"><img src="docs/readme/section-08.svg" alt="08 / Development" width="550" height="40"></picture>
 
 From the repository root:
 
@@ -273,11 +361,21 @@ claude plugin validate .
 gemini extensions validate .
 ```
 
-For local use without a marketplace install, launch
-`claude --plugin-dir .` from the repository root.
+For local use without a marketplace install, launch `claude --plugin-dir .` from the repository root.
 
-## Credits
+<img src="docs/readme/divider.svg" alt="Green section divider" width="960">
 
-The method uses standard techniques: Kahn's topological layering for waves, the critical path method for the longest chain, the work and span bound for the best possible speedup, and the lead-and-workers and parallelization patterns from Anthropic's "Building effective agents". No code was copied. See [CREDITS.md](CREDITS.md).
+<a id="credits"></a>
+
+## <picture><source media="(prefers-color-scheme: light)" srcset="docs/readme/section-09-light.svg"><img src="docs/readme/section-09.svg" alt="09 / Credits" width="550" height="40"></picture>
+
+The method uses standard techniques:
+
+- Kahn's topological layering for waves.
+- the critical path method for the longest chain.
+- the work and span bound for the best possible speedup.
+- the lead-and-workers and parallelization patterns from Anthropic's "Building effective agents".
+
+No code was copied. See [CREDITS.md](CREDITS.md).
 
 MIT licensed. See [LICENSE](LICENSE).

@@ -9,4 +9,6 @@ Decompose is original work by Auny LLC, MIT licensed. It borrows ideas, not code
 | Work and span bound | Richard P. Brent, "The parallel evaluation of general arithmetic expressions", Journal of the ACM 21(2), 1974 | The illustrative speedup bound `T1 / Tinf` in the picking reference. |
 | Lead-and-workers and parallelization patterns | Anthropic, ["Building effective agents"](https://www.anthropic.com/research/building-effective-agents), 2024 | Splitting work across parallel workers and having one lead agent merge and check the results. |
 
+The README section headings use outlines from [Departure Mono](https://departuremono.com/) by Helena Zhang, copyright 2022–2024 (SIL Open Font License 1.1).
+
 No third-party code is bundled.

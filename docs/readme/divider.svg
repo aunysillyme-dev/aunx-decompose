@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="3" viewBox="0 0 960 3" role="img">
+  <title>Green section divider</title>
+  <path d="M0 1.5H960" stroke="#0B7A35" stroke-opacity=".65"/>
+  <path d="M0 1.5H80" stroke="#3DF07A"/>
+</svg>

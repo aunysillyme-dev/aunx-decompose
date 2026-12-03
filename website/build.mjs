@@ -123,7 +123,9 @@ export function renderMarkdown(markdown, { source = 'README.md', ids = new Set()
     const heading = line.match(/^(#{1,6})\s+(.+)$/);
     if (heading) {
       const depth = Math.max(2, heading[1].length);
-      const text = inline(heading[2]);
+      // Image headings (`## <picture>…<img alt="NN / Name">`) render as their section name.
+      const imageHeading = heading[2].match(/<img\b[^>]*\balt="\d+ \/ ([^"]+)"/);
+      const text = inline(imageHeading ? imageHeading[1] : heading[2]);
       blocks.push(`<h${depth} id="${uniqueId(text, ids)}">${text}</h${depth}>`);
       index++; continue;
     }
