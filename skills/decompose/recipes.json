@@ -4,7 +4,7 @@
     "code": [],
     "test-run": [],
     "audit-needed": [],
-    "ship": [],
+    "pr": [],
     "reproduce": [],
     "search": [
       "web"
@@ -28,7 +28,7 @@
     "audit": "Audit the supplied material and report findings.",
     "test-run": "Run the specified tests and report results.",
     "audit-needed": "Determine whether the change needs an audit.",
-    "ship": "Prepare the specified ship operation."
+    "pr": "Open, merge and pull the pull request for the change."
   },
   "build": {
     "status": "active",
@@ -37,7 +37,7 @@
       "code",
       "test-run",
       "audit-needed",
-      "ship"
+      "pr"
     ]
   },
   "fix": {

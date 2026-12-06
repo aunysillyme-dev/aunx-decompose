@@ -208,7 +208,7 @@ Actual output, exit 0:
 - Independent steps share a wave; every prerequisite finishes in an earlier wave.
 - Resource and tool availability still limit execution.
 - Bundled card recipes are `build`, `fix`, `research`, `read`, and `audit`.
-- Set `ship: no` or `push: no` in a card to omit shipping.
+- Set `pr: no` or `push: no` in a card to omit the PR step.
 
 For a custom plan, create a fresh temporary directory:
 
@@ -281,7 +281,7 @@ Recipes:
 | `code` | Make scoped changes. |
 | `test-run` | Run the specified checks. |
 | `audit-needed` | Decide whether an audit is needed. |
-| `ship` | Prepare an authorized release operation. |
+| `pr` | Push the branch, open the pull request, merge it after review and pull main. |
 | `reproduce` | Reproduce an issue. |
 | `search` | Find evidence. |
 | `fetch` | Retrieve sources. |
@@ -290,7 +290,7 @@ Recipes:
 | `read` | Read supplied material. |
 | `audit` | Review supplied material. |
 
-- Only `code` and `ship` are write kinds.
+- Only `code` and `pr` are write kinds.
 - Their `paths` must be absolute and disjoint across steps.
 - Tool names describe required capabilities, not installed integrations.
 - Bundled search and fetch steps request `web`.

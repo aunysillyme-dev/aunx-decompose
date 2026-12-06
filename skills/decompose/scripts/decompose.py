@@ -24,16 +24,16 @@ except ImportError:
 
 PLUGIN_ROOT = Path(__file__).resolve().parents[3]
 RECIPES = Path(__file__).resolve().parents[1] / "recipes.json"
-KINDS = {"frame", "code", "test-run", "audit-needed", "ship", "reproduce",
+KINDS = {"frame", "code", "test-run", "audit-needed", "pr", "reproduce",
          "search", "fetch", "extract", "synthesize", "read", "audit"}
-WRITE_KINDS = {"code", "ship"}
+WRITE_KINDS = {"code", "pr"}
 MERGED_KEYS = ("tools_by_kind", "scopes", "plan_defaults")
 INPUTS = {
     "frame": ("ask", "purpose", "scope", "paths"),
     "code": ("ask", "scope", "paths", "conventions", "denied"),
     "test-run": ("ask", "paths", "verify", "denied"),
     "audit-needed": ("paths", "range"),
-    "ship": ("ask", "denied"),
+    "pr": ("ask", "denied"),
     "reproduce": ("ask", "scope", "paths", "verify"),
     "search": ("ask", "purpose", "scope"),
     "fetch": ("ask",),
@@ -217,6 +217,8 @@ def parse_task(text):
 
 
 def decompose(card):
+    if "ship" in card:
+        raise ValueError("obsolete ship field; use pr: yes or pr: no")
     recipes = load_recipes()
     name = card.get("kind") or card.get("mode")
     recipe = recipes.get(name)
@@ -243,7 +245,7 @@ def decompose(card):
         if not isinstance(paths, list):
             raise ValueError("card paths must be an array or comma-separated paths")
         for kind in kinds:
-            if kind == "ship" and any(str(card.get(key, "")).strip().lower() == "no" for key in ("push", "ship")):
+            if kind == "pr" and any(str(card.get(key, "")).strip().lower() == "no" for key in ("push", "pr")):
                 continue
             previous = steps[-1]["id"] if steps else None
             inputs = [field for field in INPUTS[kind] if field in card]
@@ -253,15 +255,15 @@ def decompose(card):
                           "outputs": [kind + "-result"], "deps": [previous] if previous else [],
                           "paths": list(paths) if kind == "code" else [],
                           "needs": {"cpu": 1, "ram_gb": 1, "gpu": False, "disk_gb": 1}})
-    if any(str(card.get(key, "")).strip().lower() == "no" for key in ("push", "ship")):
-        removed = {step["id"]: step for step in steps if step.get("kind") == "ship"}
+    if any(str(card.get(key, "")).strip().lower() == "no" for key in ("push", "pr")):
+        removed = {step["id"]: step for step in steps if step.get("kind") == "pr"}
         def predecessors(ident, seen=None):
             if ident not in removed:
                 return [ident]
             seen = (seen or set()) | {ident}
             return [item for dep in removed[ident].get("deps", []) if dep not in seen
                     for item in predecessors(dep, seen)]
-        steps = [step for step in steps if step.get("kind") != "ship"]
+        steps = [step for step in steps if step.get("kind") != "pr"]
         for step in steps:
             step["deps"] = list(dict.fromkeys(item for dep in step["deps"] for item in predecessors(dep)))
             step["inputs"] = list(dict.fromkeys(

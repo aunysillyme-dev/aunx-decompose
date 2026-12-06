@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Breaking: the `ship` step kind is now `pr` (push the branch, open the pull request, merge it after review, pull main), and the card flag `ship: no` is now `pr: no`; a card that still sets `ship` is refused with an error. `push: no` still drops the step. Saved recipes and maps that name `ship` need the new kind.
+
 ## 0.3.1
 
 - `--plan` accepts its own `--json` output, with or without `--apply-patch`, so picks can be added to a saved plan and checked again. Unknown fields are still rejected.
