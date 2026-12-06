@@ -80,6 +80,7 @@ npx aunx-decompose install --agent all
 | `claude` | `~/.claude/skills` | `.claude/skills` |
 | `codex` | `~/.agents/skills` | `.agents/skills` |
 | `gemini` | `~/.gemini/skills` | `.gemini/skills` |
+| `antigravity` | `~/.gemini/config/skills` | `.agent/skills` |
 | `cursor` | `~/.cursor/skills` | `.cursor/skills` |
 | `opencode` | `~/.config/opencode/skills` | `.opencode/skills` |
 | `copilot` | `~/.copilot/skills` | `.github/skills` |

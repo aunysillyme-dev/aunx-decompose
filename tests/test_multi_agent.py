@@ -14,6 +14,7 @@ AGENTS = {
     "claude": (".claude/skills/decompose", ".claude/skills/decompose"),
     "codex": (".agents/skills/decompose", ".agents/skills/decompose"),
     "gemini": (".gemini/skills/decompose", ".gemini/skills/decompose"),
+    "antigravity": (".gemini/config/skills/decompose", ".agent/skills/decompose"),
     "cursor": (".cursor/skills/decompose", ".cursor/skills/decompose"),
     "opencode": (".config/opencode/skills/decompose", ".opencode/skills/decompose"),
     "copilot": (".copilot/skills/decompose", ".github/skills/decompose"),
@@ -79,12 +80,12 @@ class MultiAgentTests(unittest.TestCase):
                 self.assert_skill(base / AGENTS["claude"][0])
                 self.assert_one_line(result, base / AGENTS["claude"][0])
 
-    def test_all_installs_seven_destinations(self):
+    def test_all_installs_eight_destinations(self):
         for flags, base, index in (((), self.home, 0), (("--project",), self.project, 1)):
             with self.subTest(flags=flags):
                 result = self.run_cli("install", "--agent", "all", *flags)
                 self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertEqual(len(result.stdout.splitlines()), 7)
+                self.assertEqual(len(result.stdout.splitlines()), 8)
                 self.assertEqual(result.stderr, "")
                 for paths in AGENTS.values():
                     self.assert_skill(base / paths[index])
@@ -99,7 +100,7 @@ class MultiAgentTests(unittest.TestCase):
         self.assertFalse((self.home / ".claude").exists())
         result = self.run_cli("install", "--project", "--agent", "all", "--agent", "codex")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(len(result.stdout.splitlines()), 7)
+        self.assertEqual(len(result.stdout.splitlines()), 8)
 
     def test_unknown_agent_exits_two_before_any_install(self):
         result = self.run_cli("install", "--agent", "codex", "--agent", "nope")
@@ -142,7 +143,7 @@ class MultiAgentTests(unittest.TestCase):
                 (dest / "SKILL.md").write_text("old copy")
                 result = self.run_cli("install", "--agent", "all", *flags)
                 self.assertEqual(result.returncode, 1)
-                self.assertEqual(len(result.stdout.splitlines()), 6)
+                self.assertEqual(len(result.stdout.splitlines()), 7)
                 self.assertEqual(len(result.stderr.splitlines()), 1)
                 self.assertEqual((dest / "SKILL.md").read_text(), "old copy")
                 for agent, paths in AGENTS.items():
@@ -150,7 +151,7 @@ class MultiAgentTests(unittest.TestCase):
                         self.assert_skill(base / paths[index])
                 result = self.run_cli("install", "--agent", "all", "--force", *flags)
                 self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertEqual(len(result.stdout.splitlines()), 7)
+                self.assertEqual(len(result.stdout.splitlines()), 8)
                 self.assert_skill(dest)
 
     def test_filesystem_failure_continues_other_destinations(self):
@@ -248,8 +249,9 @@ class MultiAgentTests(unittest.TestCase):
     def test_package_metadata_and_help(self):
         package = json.loads((ROOT / "package.json").read_text())
         for name, keyword in (("Codex", "codex"), ("Gemini CLI", "gemini-cli"),
-                              ("Cursor", "cursor"), ("OpenCode", "opencode"),
-                              ("Copilot CLI", "copilot-cli"), ("Qwen Code", "qwen-code")):
+                              ("Antigravity", "antigravity"), ("Cursor", "cursor"),
+                              ("OpenCode", "opencode"), ("Copilot CLI", "copilot-cli"),
+                              ("Qwen Code", "qwen-code")):
             self.assertIn(name, package["description"])
             self.assertIn(keyword, package["keywords"])
         for entry in ("gemini-extension.json", ".codex-plugin", ".cursor-plugin", ".agents",
