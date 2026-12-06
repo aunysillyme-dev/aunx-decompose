@@ -51,6 +51,8 @@ class DecomposeTests(unittest.TestCase):
             steps = decompose.decompose(dict(self.card, **{flag: "no"}))
             self.assertNotIn("pr", [step["kind"] for step in steps])
             self.assertEqual(decompose.validate(steps), [])
+        with self.assertRaisesRegex(ValueError, "obsolete ship field"):
+            decompose.decompose(dict(self.card, ship="no"))
         custom = copy.deepcopy(self.steps)
         custom.append(dict(custom[0], id="after", deps=["pr"], inputs=["step:pr"]))
         self.store.parent.mkdir(parents=True)

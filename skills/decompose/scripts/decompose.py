@@ -217,6 +217,8 @@ def parse_task(text):
 
 
 def decompose(card):
+    if "ship" in card:
+        raise ValueError("obsolete ship field; use pr: yes or pr: no")
     recipes = load_recipes()
     name = card.get("kind") or card.get("mode")
     recipe = recipes.get(name)
