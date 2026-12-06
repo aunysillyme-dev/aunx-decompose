@@ -13,6 +13,7 @@ const agents = {
   claude: ['.claude/skills', '.claude/skills'],
   codex: ['.agents/skills', '.agents/skills'],
   gemini: ['.gemini/skills', '.gemini/skills'],
+  antigravity: ['.gemini/config/skills', '.agent/skills'],
   cursor: ['.cursor/skills', '.cursor/skills'],
   opencode: ['.config/opencode/skills', '.opencode/skills'],
   copilot: ['.copilot/skills', '.github/skills'],
@@ -26,7 +27,7 @@ Usage:
       Copy the skill to each agent's user skills folder, or project skills
       folder with --project. Agents: ${validAgents}.
       Defaults to claude (~/.claude/skills/decompose or ./.claude/skills/decompose).
-      Repeat --agent to select several agents; all selects all seven.
+      Repeat --agent to select several agents; all selects all eight.
       --force replaces an existing copy at each destination.
       Existing copies are left unchanged otherwise; other installs continue.
   npx aunx-decompose check <args>
