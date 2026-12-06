@@ -34,7 +34,7 @@ class DecomposeTests(unittest.TestCase):
 
     def test_build_expands_in_order(self):
         self.assertEqual([s["kind"] for s in self.steps],
-                         ["frame", "code", "test-run", "audit-needed", "ship"])
+                         ["frame", "code", "test-run", "audit-needed", "pr"])
         self.assertEqual(decompose.validate(self.steps), [])
         self.assertEqual(self.steps[1]["paths"], ["/tmp/example.py"])
         self.assertTrue(all(step["needs"]["tools"] == [] for step in self.steps))
@@ -46,13 +46,13 @@ class DecomposeTests(unittest.TestCase):
         self.assertEqual([step["needs"]["tools"] for step in steps],
                          [["docs", "web"], ["docs", "web"], ["docs"], ["docs"]])
 
-    def test_skip_ship_and_rewire_custom_recipe(self):
-        for flag in ("push", "ship"):
+    def test_skip_pr_and_rewire_custom_recipe(self):
+        for flag in ("push", "pr"):
             steps = decompose.decompose(dict(self.card, **{flag: "no"}))
-            self.assertNotIn("ship", [step["kind"] for step in steps])
+            self.assertNotIn("pr", [step["kind"] for step in steps])
             self.assertEqual(decompose.validate(steps), [])
         custom = copy.deepcopy(self.steps)
-        custom.append(dict(custom[0], id="after", deps=["ship"], inputs=["step:ship"]))
+        custom.append(dict(custom[0], id="after", deps=["pr"], inputs=["step:pr"]))
         self.store.parent.mkdir(parents=True)
         self.store.write_text(json.dumps({"custom": {"steps": custom}}))
         steps = decompose.decompose({"kind": "custom", "push": "no"})
@@ -77,7 +77,7 @@ class DecomposeTests(unittest.TestCase):
         self.assertIn("frame: invalid needs.tools", decompose.validate(self.steps))
 
     def test_cycle_rejected(self):
-        self.steps[0]["deps"] = ["ship"]
+        self.steps[0]["deps"] = ["pr"]
         self.assertIn("dependency cycle", decompose.validate(self.steps))
 
     def test_nested_write_paths_rejected(self):
@@ -86,7 +86,7 @@ class DecomposeTests(unittest.TestCase):
 
     def test_validate_cli_rejects_cycle_and_overlap(self):
         cycle = copy.deepcopy(self.steps)
-        cycle[0]["deps"] = ["ship"]
+        cycle[0]["deps"] = ["pr"]
         overlap = copy.deepcopy(self.steps)
         overlap[-1]["paths"] = ["/tmp/example.py/child"]
         with tempfile.TemporaryDirectory(dir=TMP) as tmp:
@@ -276,7 +276,7 @@ class DecomposeTests(unittest.TestCase):
         self.assertEqual([step["id"] for step in json.loads(result.stdout)], ["read", "extract"])
 
     def test_waves_reject_invalid_graph(self):
-        self.steps[0]["deps"] = ["ship"]
+        self.steps[0]["deps"] = ["pr"]
         result = self.run_cli("--validate", self.write_steps(self.steps), "--waves")
         self.assertEqual(result.returncode, 2)
         self.assertIn("dependency cycle", result.stderr)
@@ -443,7 +443,7 @@ class DecomposeTests(unittest.TestCase):
                 decompose.user_recipes_path()
 
     def test_save_invalid_steps_does_not_create_store(self):
-        self.steps[0]["deps"] = ["ship"]
+        self.steps[0]["deps"] = ["pr"]
         result = self.run_cli("--validate", self.write_steps(self.steps), "--save-recipe", "bad")
         self.assertEqual(result.returncode, 2)
         self.assertFalse(self.store.exists())

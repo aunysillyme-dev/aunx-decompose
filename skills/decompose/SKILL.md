@@ -50,9 +50,9 @@ could run on different models or machines at once.
    finite numbers for `cpu`, `ram_gb`, and `disk_gb`, a boolean `gpu`, and an
    array of tool capability names such as `web` or `docs`.
 
-   Kinds: `frame`, `code`, `test-run`, `audit-needed`, `ship`, `reproduce`,
+   Kinds: `frame`, `code`, `test-run`, `audit-needed`, `pr`, `reproduce`,
    `search`, `fetch`, `extract`, `synthesize`, `read`, `audit`.
-   For `code` and `ship`, list absolute write paths in `paths`. An empty list
+   For `code` and `pr`, list absolute write paths in `paths`. An empty list
    declares no writes. Distinct writing steps must have disjoint paths,
    including parent and child paths, even when they depend on each other.
    Combine work on the same path into one step. Other kinds may list read paths.
@@ -107,7 +107,7 @@ Cards start with flat frontmatter, for example:
 kind: build
 ask: "Add a CSV export"
 paths: /absolute/project/export.py
-ship: no
+pr: no
 verify: python3 -m unittest discover tests
 ---
 **Purpose.** Export the current report.
@@ -118,8 +118,8 @@ verify: python3 -m unittest discover tests
 `kind` (or `mode`) selects `build`, `fix`, `research`, `read`, or `audit` from
 the bundled [recipes.json](recipes.json). `--task CARD.md` is also supported.
 Paths and tools accept comma-separated values; tools also accept a JSON
-array. Set `ship: no` or `push: no` to omit shipping and rewire dependencies.
-Shipping in a plan remains subject to the user's authorization.
+array. Set `pr: no` or `push: no` to omit the PR step and rewire dependencies.
+Landing a PR from a plan remains subject to the user's authorization.
 
 Exit 0 prints valid steps or waves. Exit 3 means no matching recipe: use the
 printed schema to write the steps yourself, then validate them as above.
