@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, cpSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, cpSync, readdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { buildSite } from './build.mjs';
@@ -45,5 +45,14 @@ try {
     const green = run(fixture);
     assert.equal(green.status, 0, green.stdout + green.stderr);
     console.log(`GREEN ${name}: exit ${green.status}; ${green.stdout.trim()}`);
+  });
+  await test('live build publishes one canonical agent guide', () => {
+    const live = join(parent, 'live');
+    buildSite({ outDir: live, live: true });
+    const guides = readdirSync(live).filter(name => name.toLowerCase() === 'agents.md');
+    assert.deepEqual(guides, ['AGENTS.md']);
+    assert.match(readFileSync(join(live, 'llms.txt'), 'utf8'), /\/AGENTS\.md\)/);
+    const checked = spawnSync(process.execPath, [join(rootDir, 'website/check.mjs'), '--live', '--dist', live], { encoding: 'utf8' });
+    assert.equal(checked.status, 0, checked.stdout + checked.stderr);
   });
 } finally { rmSync(parent, { recursive: true, force: true }); }

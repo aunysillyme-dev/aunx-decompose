@@ -25,7 +25,7 @@ Version 0.2.0 adds **unit maps**, a fuller planning method:
 8. Pick a model and a machine per unit with a written method: type first, then speed, family spread within a wave, context as a scored key, effort set apart from tier, and the smallest machine that fits.
 9. Print one plan table with the waves, the critical path and clause coverage.
 
-The simpler step plans from 0.1.0 still work unchanged.
+The simpler step plans from 0.1.0 are still supported after updating any old `ship` kind to `pr`.
 
 <img src="docs/readme/divider.svg" alt="Green section divider" width="960">
 
@@ -80,7 +80,6 @@ npx aunx-decompose install --agent all
 | `claude` | `~/.claude/skills` | `.claude/skills` |
 | `codex` | `~/.agents/skills` | `.agents/skills` |
 | `gemini` | `~/.gemini/skills` | `.gemini/skills` |
-| `antigravity` | `~/.gemini/config/skills` | `.agent/skills` |
 | `cursor` | `~/.cursor/skills` | `.cursor/skills` |
 | `opencode` | `~/.config/opencode/skills` | `.opencode/skills` |
 | `copilot` | `~/.copilot/skills` | `.github/skills` |
@@ -88,6 +87,10 @@ npx aunx-decompose install --agent all
 
 - `--force` replaces an existing copy.
 - `npx aunx-decompose check --plan plan.json` runs the checker without installing anything.
+
+Antigravity support, the `COPILOT_HOME` override for Copilot user installs, and rollback after a failed forced reinstall start in 0.4.0. Check the [published npm version](https://www.npmjs.com/package/aunx-decompose) before using these features through `npx`.
+
+To install for Antigravity from a checkout that has 0.4.0, run `node bin/aunx-decompose.mjs install --agent antigravity`. It installs into `~/.gemini/config/skills`, or into `.agent/skills` with `--project`.
 
 ### From skills.sh
 
@@ -209,7 +212,8 @@ Actual output, exit 0:
 - Independent steps share a wave; every prerequisite finishes in an earlier wave.
 - Resource and tool availability still limit execution.
 - Bundled card recipes are `build`, `fix`, `research`, `read`, and `audit`.
-- Set `pr: no` or `push: no` in a card to omit the PR step.
+- Set `push: no` in a card to omit the publishing step across npm, the shared marketplace, and this checkout.
+- Starting in 0.4.0, the step kind is `pr` and the card accepts `pr: no`. For plans saved under older versions, update the step kind and any card flags that use `ship` when migrating to 0.4.0.
 
 For a custom plan, create a fresh temporary directory:
 
@@ -341,7 +345,7 @@ Recipes:
 - Run `npx aunx-decompose install` to copy the skill to `~/.claude/skills/decompose`.
 - Add `--agent <name>` for Codex, Gemini CLI, Cursor, OpenCode, Copilot CLI or Qwen Code.
 - Or run `npx skills add aunysillyme-dev/aunx-skills --skill decompose` to install it from skills.sh into the agent you pick.
-- All of them install the same skill as the plugin.
+- The npm release and shared marketplace carry their own versions. For changes on this branch, install from a checkout using `node bin/aunx-decompose.mjs install`.
 
 ### How is it different from plan mode or a to-do list?
 
@@ -363,6 +367,8 @@ gemini extensions validate .
 ```
 
 For local use without a marketplace install, launch `claude --plugin-dir .` from the repository root.
+
+Before publishing a release, run `bash tests/smoke-npm-package.sh` to verify the package contents, install targets, and task-card options. Align the version and payload in the [shared marketplace](https://github.com/aunysillyme-dev/aunx-skills/tree/main/plugins/aunx-decompose), then verify the published npm version and marketplace install.
 
 <img src="docs/readme/divider.svg" alt="Green section divider" width="960">
 

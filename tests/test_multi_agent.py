@@ -1,11 +1,17 @@
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
+import sys
 import tempfile
-import tomllib
 import unittest
+
+try:
+    import tomllib
+except ImportError:  # The Python helper supports versions before tomllib.
+    tomllib = None
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -28,6 +34,42 @@ MANIFESTS = (
     ".cursor-plugin/marketplace.json",
     "gemini-extension.json",
 )
+INSTALLER_PRELOAD = """
+const os = require('node:os');
+const fs = require('node:fs');
+const path = require('node:path');
+os.homedir = () => process.env.DECOMPOSE_TEST_HOME;
+
+if (process.env.DECOMPOSE_TEST_INSTALL_FAILURE === 'copy') {
+  fs.cpSync = (_, destination) => {
+    fs.mkdirSync(destination);
+    fs.writeFileSync(path.join(destination, 'SKILL.md'), 'partial copy');
+    throw new Error('simulated copy failure');
+  };
+}
+const failure = process.env.DECOMPOSE_TEST_INSTALL_FAILURE;
+if (failure === 'swap' || failure === 'restore') {
+  const renameSync = fs.renameSync;
+  fs.renameSync = (source, destination) => {
+    if (path.basename(source) === 'replacement') throw new Error('simulated swap failure');
+    if (failure === 'restore' && path.basename(source) === 'previous') {
+      throw new Error('simulated restore failure');
+    }
+    return renameSync(source, destination);
+  };
+}
+require('node:module').syncBuiltinESMExports();
+"""
+CHECKER_RUNNER = """
+import runpy
+import sys
+from pathlib import Path
+
+test_home = Path(sys.argv[1])
+Path.home = classmethod(lambda cls: test_home)
+sys.argv = sys.argv[2:]
+runpy.run_path(sys.argv[0], run_name="__main__")
+"""
 
 
 class MultiAgentTests(unittest.TestCase):
@@ -38,11 +80,24 @@ class MultiAgentTests(unittest.TestCase):
         self.project = Path(self.temp.name) / "project"
         self.home.mkdir()
         self.project.mkdir()
-        self.env = dict(os.environ, HOME=str(self.home), USERPROFILE=str(self.home))
+        self.preload = Path(self.temp.name) / "installer-preload.cjs"
+        self.preload.write_text(INSTALLER_PRELOAD)
+        self.env = dict(os.environ, DECOMPOSE_TEST_HOME=str(self.home))
+        self.env.pop("COPILOT_HOME", None)
+        self.env.pop("DECOMPOSE_RECIPES", None)
+        self.env.pop("DECOMPOSE_TEST_INSTALL_FAILURE", None)
 
-    def run_cli(self, *args, installer=INSTALLER):
-        return subprocess.run(["node", str(installer), *args], cwd=self.project,
-                              env=self.env, capture_output=True, text=True)
+    def run_cli(self, *args, installer=INSTALLER, **env):
+        return subprocess.run(["node", "-r", str(self.preload), str(installer), *args],
+                              cwd=self.project, env={**self.env, **env},
+                              capture_output=True, text=True)
+
+    def run_installed_checker(self, destination, *args, **env):
+        script = destination / "scripts/decompose.py"
+        return subprocess.run([sys.executable, "-B", "-c", CHECKER_RUNNER,
+                               str(self.home), str(script), *map(str, args)],
+                              cwd=self.project, env={**self.env, **env},
+                              capture_output=True, text=True)
 
     def assert_skill(self, destination):
         self.assertTrue((destination / "SKILL.md").is_file())
@@ -79,6 +134,62 @@ class MultiAgentTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assert_skill(base / AGENTS["claude"][0])
                 self.assert_one_line(result, base / AGENTS["claude"][0])
+
+    def test_default_claude_copy_uses_default_recipe_store(self):
+        result = self.run_cli("install")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        dest = self.home / AGENTS["claude"][0]
+
+        result = self.run_installed_checker(dest, "--plan", dest / "examples/plan.json")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("PLAN valid", result.stdout)
+
+        card = self.project / "CARD.md"
+        card.write_text("---\nkind: read\nask: Read the README\n---\n")
+        result = self.run_installed_checker(dest, card)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        steps = self.project / "steps.json"
+        steps.write_text(result.stdout)
+
+        result = self.run_installed_checker(dest, "--validate", steps, "--save-recipe", "custom")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        store = self.home / ".claude/decompose/recipes.json"
+        self.assertIn("custom", json.loads(store.read_text()))
+
+        internal_store = dest / "user-recipes.json"
+        result = self.run_installed_checker(dest, "--validate", steps, "--save-recipe", "custom",
+                                          DECOMPOSE_RECIPES=str(internal_store))
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn("outside the plugin directory", result.stderr)
+        self.assertFalse(internal_store.exists())
+
+    def test_copilot_user_install_uses_configured_home(self):
+        profile = Path(self.temp.name) / "custom copilot"
+        result = self.run_cli("install", "--agent", "copilot", COPILOT_HOME=str(profile))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assert_skill(profile / "skills/decompose")
+        self.assertFalse((self.home / AGENTS["copilot"][0]).exists())
+
+        result = self.run_cli("install", "--agent", "copilot", "--project", COPILOT_HOME=str(profile))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assert_skill(self.project / AGENTS["copilot"][1])
+
+    def test_skill_only_documented_command_works_without_plugin_root(self):
+        result = self.run_cli("install", "--agent", "codex", "--project")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        dest = self.project / AGENTS["codex"][1]
+        bash_blocks = re.findall(r"```bash\n(.*?)```", (dest / "SKILL.md").read_text(), re.S)
+        assignment = next(block for block in bash_blocks if 'decompose_helper="/absolute/' in block)
+        assignment = assignment.replace("/absolute/path/to/decompose", str(dest))
+        command = next(line for block in bash_blocks for line in block.splitlines()
+                       if line.endswith('--plan "$plan_file"'))
+        env = dict(self.env, plan_file=str(dest / "examples/plan.json"),
+                   DECOMPOSE_RECIPES=str(self.project / "user-recipes.json"))
+        env.pop("CLAUDE_PLUGIN_ROOT", None)
+        result = subprocess.run(["bash", "-eu", "-c", assignment + command],
+                                cwd=self.project, env=env, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("PLAN valid", result.stdout)
 
     def test_all_installs_eight_destinations(self):
         for flags, base, index in (((), self.home, 0), (("--project",), self.project, 1)):
@@ -135,6 +246,56 @@ class MultiAgentTests(unittest.TestCase):
         self.assertNotEqual((dest / "SKILL.md").read_text(), "old copy")
         self.assertFalse((dest / "old.txt").exists())
 
+    def test_failed_forced_copy_or_swap_keeps_the_existing_skill_usable(self):
+        result = self.run_cli("install", "--agent", "codex", "--project")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        dest = self.project / AGENTS["codex"][1]
+        (dest / "old.txt").write_text("keep me")
+        for failure in ("copy", "swap"):
+            with self.subTest(failure=failure):
+                result = self.run_cli("install", "--agent", "codex", "--project", "--force",
+                                      DECOMPOSE_TEST_INSTALL_FAILURE=failure)
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertIn("simulated " + failure + " failure", result.stderr)
+                self.assertEqual((dest / "old.txt").read_text(), "keep me")
+                self.assertFalse((dest.parent / ".decompose-install").exists())
+                check = self.run_installed_checker(dest, "--plan", dest / "examples/plan.json")
+                self.assertEqual(check.returncode, 0, check.stderr)
+
+        result = self.run_cli("install", "--agent", "codex", "--project", "--force")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse((dest / "old.txt").exists())
+
+    def test_failed_restore_retains_the_previous_copy_and_reports_its_path(self):
+        result = self.run_cli("install", "--agent", "codex", "--project")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        dest = self.project / AGENTS["codex"][1]
+        (dest / "old.txt").write_text("keep me")
+
+        result = self.run_cli("install", "--agent", "codex", "--project", "--force",
+                              DECOMPOSE_TEST_INSTALL_FAILURE="restore")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        previous = dest.parent / ".decompose-install/previous"
+        self.assertIn("simulated swap failure", result.stderr)
+        self.assertIn("simulated restore failure", result.stderr)
+        self.assertIn(str(previous), result.stderr)
+        self.assertEqual((previous / "old.txt").read_text(), "keep me")
+        self.assert_skill(previous)
+
+    def test_force_does_not_interfere_with_another_install(self):
+        result = self.run_cli("install", "--agent", "codex", "--project")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        dest = self.project / AGENTS["codex"][1]
+        (dest / "old.txt").write_text("keep me")
+        staging = dest.parent / ".decompose-install"
+        staging.mkdir()
+        (staging / "other-install.txt").write_text("staging")
+        result = self.run_cli("install", "--agent", "codex", "--project", "--force")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("Another install is active or was interrupted", result.stderr)
+        self.assertEqual((dest / "old.txt").read_text(), "keep me")
+        self.assertEqual((staging / "other-install.txt").read_text(), "staging")
+
     def test_conflict_continues_other_destinations(self):
         for flags, base, index in (((), self.home, 0), (("--project",), self.project, 1)):
             with self.subTest(flags=flags):
@@ -175,9 +336,7 @@ class MultiAgentTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         dest = self.home / AGENTS["codex"][0]
         self.assert_skill(dest)
-        result = subprocess.run(["python3", "-B", str(dest / "scripts/decompose.py"),
-                                 "--plan", str(dest / "examples/plan.json"), "--json"],
-                                cwd=self.project, env=self.env, capture_output=True, text=True)
+        result = self.run_installed_checker(dest, "--plan", dest / "examples/plan.json", "--json")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertTrue(json.loads(result.stdout)["waves"])
 
@@ -195,7 +354,7 @@ class MultiAgentTests(unittest.TestCase):
 
     def test_json_manifest_versions(self):
         version = json.loads((ROOT / "package.json").read_text())["version"]
-        self.assertEqual(version, "0.3.1")
+        self.assertRegex(version, r"^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$")
         for relative in MANIFESTS:
             with self.subTest(manifest=relative):
                 self.assert_manifest_version(ROOT / relative, version)
@@ -230,6 +389,7 @@ class MultiAgentTests(unittest.TestCase):
                 self.assertEqual(plugin["name"], "aunx-decompose")
                 self.assertEqual(plugin["source"], "./")
 
+    @unittest.skipUnless(tomllib, "Gemini command parsing requires Python 3.11's tomllib")
     def test_gemini_command_and_extension(self):
         extension = json.loads((ROOT / "gemini-extension.json").read_text())
         self.assertEqual(extension["name"], "aunx-decompose")

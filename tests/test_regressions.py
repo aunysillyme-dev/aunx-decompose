@@ -39,6 +39,11 @@ class UnitMapRegressionTests(unittest.TestCase):
         return subprocess.run([sys.executable, str(SCRIPT), "--plan", str(path), *map(str, extra)],
                               capture_output=True, text=True)
 
+    def write_advice(self, data):
+        path = Path(self.temp.name) / "advice.json"
+        path.write_text(json.dumps(data))
+        return path
+
     def test_plan_json_round_trip(self):
         example = json.loads((EXAMPLES / "plan.json").read_text())
         for patched in (False, True):
@@ -50,6 +55,8 @@ class UnitMapRegressionTests(unittest.TestCase):
                 self.assertEqual(set(data), {"ask", "clauses", "units", "advisor", "waves",
                                              "critical_path", "coverage", "steps", "patched", "warnings", "questions"})
                 self.assertEqual(data["patched"], patched)
+                self.assertEqual(data["advisor"]["required"], not patched)
+                self.assertEqual("reviewed_plan" in data["advisor"], patched)
                 for row in data["units"]:
                     row.update(model="chosen-model", machine="chosen-machine", runner_up="alternate-model")
                 before = copy.deepcopy(data)
@@ -66,10 +73,144 @@ class UnitMapRegressionTests(unittest.TestCase):
                                                      "shape", "shape_reason"})
                 self.assertEqual(data, before)
 
+    def test_review_survives_picks_and_expires_with_plan_or_settings_changes(self):
+        example = json.loads((EXAMPLES / "plan.json").read_text())
+        applied = self.run_plan(example, "--apply-patch", self.write_advice({}), "--json")
+        self.assertEqual(applied.returncode, 0, applied.stderr)
+        reviewed = json.loads(applied.stdout)
+        self.assertFalse(reviewed["advisor"]["required"])
+        self.assertIn("reviewed_plan", reviewed["advisor"])
+        self.assertTrue(reviewed["advisor"]["reasons"])
+        reviewed["units"][0].update(model="a-model", effort="low", context_tokens=1024)
+        reviewed["units"].reverse()
+        picked = self.run_plan(reviewed)
+        self.assertEqual(picked.returncode, 0, picked.stderr)
+        self.assertIn("Advisor review: patch previously applied to this map", picked.stdout)
+        self.assertNotIn("REQUIRED before picks", picked.stdout)
+
+        edited = copy.deepcopy(reviewed)
+        edited["units"][0]["verify"] = "a new verification rule"
+        replayed = self.run_plan(edited, "--json")
+        self.assertEqual(replayed.returncode, 0, replayed.stderr)
+        self.assertTrue(json.loads(replayed.stdout)["advisor"]["required"])
+        self.assertNotIn("reviewed_plan", json.loads(replayed.stdout)["advisor"])
+
+        Path(os.environ["DECOMPOSE_RECIPES"]).write_text(
+            json.dumps({"plan_defaults": {"advisor_min_readers": 2}}))
+        configured = self.run_plan(reviewed, "--json")
+        self.assertEqual(configured.returncode, 0, configured.stderr)
+        self.assertTrue(json.loads(configured.stdout)["advisor"]["required"])
+
+    def test_computed_flags_alone_do_not_record_review(self):
+        example = json.loads((EXAMPLES / "plan.json").read_text())
+        example["patched"] = True
+        example["advisor"] = {"required": False, "reviewed_plan": "unmatched"}
+        checked = self.run_plan(example, "--json")
+        self.assertEqual(checked.returncode, 0, checked.stderr)
+        data = json.loads(checked.stdout)
+        self.assertFalse(data["patched"])
+        self.assertTrue(data["advisor"]["required"])
+        self.assertNotIn("reviewed_plan", data["advisor"])
+
+    def test_round_trip_recomputes_importance_without_losing_explicit_request(self):
+        plan = {"clauses": ["C1"], "units": [
+            unit("S1", ["source"], ["seed"]),
+            unit("S2", ["source"], ["other"], importance="high"),
+            *(unit("R%d" % i, ["seed", "other", "source"], ["out%d" % i], ["S1", "S2"])
+              for i in range(3)),
+        ]}
+        preview = self.run_plan(plan, "--json")
+        self.assertEqual(preview.returncode, 0, preview.stderr)
+        emitted = json.loads(preview.stdout)
+        rows = {row["id"]: row for row in emitted["units"]}
+        self.assertEqual(rows["S1"]["importance"], "high")
+        self.assertIsNone(rows["S1"]["requested_importance"])
+        self.assertEqual(rows["S2"]["requested_importance"], "high")
+        advice = self.write_advice({"cut_edges": [
+            {"from": source, "to": "R%d" % i} for source in ("S1", "S2") for i in range(3)
+        ]})
+        original = self.run_plan(plan, "--apply-patch", advice, "--json")
+        reloaded = self.run_plan(emitted, "--apply-patch", advice, "--json")
+        self.assertEqual(original.returncode, 0, original.stderr)
+        self.assertEqual(reloaded.returncode, 0, reloaded.stderr)
+        changed = json.loads(reloaded.stdout)
+        self.assertEqual(changed, json.loads(original.stdout))
+        rows = {row["id"]: row for row in changed["units"]}
+        self.assertEqual(rows["S1"]["importance"], "medium")
+        self.assertEqual(rows["S2"]["importance"], "high")
+
+    def test_dispatch_groups_exclude_explicit_hints_and_separate_batches(self):
+        path = Path(self.temp.name)
+        plan = unitmap.normalize({"clauses": ["C1"], "units": [
+            unit("S.1", ["source"], ["one"], parent_id="S", type="coding",
+                 paths=[str(path / "one")], dispatch_hint="single"),
+            unit("S.2", ["source"], ["two"], parent_id="S", type="coding",
+                 paths=[str(path / "two")]),
+            unit("T.1", ["source"], ["three"], parent_id="T", item_count=10),
+            unit("T.2", ["source"], ["four"], parent_id="T"),
+        ]})
+        self.assertEqual(unitmap.validate(plan, decompose.same_path, decompose.path_inside), [])
+        result = unitmap.compute(plan, unitmap.defaults())
+        rows = {row["id"]: row for row in result["units"]}
+        self.assertEqual(rows["S.1"]["shape_reason"], "dispatch_hint")
+        self.assertEqual(rows["S.2"]["shape"], "single")
+        self.assertEqual(rows["T.1"]["shape"], "agent-fanout")
+        self.assertIn("N=10", rows["T.1"]["shape_reason"])
+        self.assertEqual(rows["T.2"]["shape"], "single")
+
+    def test_deep_graph_validation_is_independent_of_input_order(self):
+        path = str(Path(self.temp.name) / "shared-output")
+        length = 1100
+        units = [unit("S0", ["source"], ["o0"])]
+        units.extend(unit("S%d" % i, ["o%d" % (i - 1)], ["o%d" % i], ["S%d" % (i - 1)])
+                     for i in range(1, length))
+        for write in (False, True):
+            if write:
+                units[0]["paths"] = [path]
+                units[-1]["paths"] = [path]
+            for reverse in (False, True):
+                with self.subTest(write=write, reverse=reverse):
+                    ordered = list(reversed(units)) if reverse else units
+                    result = self.run_plan({"clauses": ["C1"], "units": ordered}, "--json")
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(len(json.loads(result.stdout)["waves"]), length)
+
+    def test_malformed_patch_fields_report_errors_and_explicit_null_clears_hint(self):
+        example = json.loads((EXAMPLES / "plan.json").read_text())
+        cases = [
+            ({"split": [{"id": "S4", "into": [
+                {"id": "S4.1", "outputs": None}, {"id": "S4.2", "outputs": ["check"]},
+            ]}]}, "split: S4.1: outputs"),
+            ({"split": [{"id": "S4", "into": [
+                {"id": "S4.1", "outputs": ["recommendation.md"], "paths": None},
+                {"id": "S4.2", "outputs": ["check"]},
+            ]}]}, "split: S4.1: invalid paths"),
+            ({"dispatch": [{"id": "S1", "dispatch_hnt": "single"}]}, "dispatch: unknown field dispatch_hnt"),
+            ({"dispatch": [{"id": "S1"}]}, "dispatch: give dispatch_hint"),
+            ({"dispatch": [{"id": "S1", "dispatch_hint": ["single"]}]}, "dispatch: unknown dispatch_hint"),
+            ({"retier": [{"id": "S1", "speed": "frontier", "reason": None}]}, "retier: reason must be a string"),
+        ]
+        for advice, message in cases:
+            with self.subTest(message=message):
+                result = self.run_plan(example, "--apply-patch", self.write_advice(advice))
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertIn("patch rejected, map unchanged: " + message, result.stderr)
+                self.assertNotIn("Traceback", result.stderr)
+                self.assertEqual(json.loads((Path(self.temp.name) / "plan.json").read_text()), example)
+        batch = {"clauses": ["C1"], "units": [
+            unit("S1", ["source"], ["result"], item_count=10, dispatch_hint="single"),
+        ]}
+        clear_hint = self.write_advice({"dispatch": [{"id": "S1", "dispatch_hint": None}]})
+        result = self.run_plan(batch, "--apply-patch", clear_hint, "--json")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        row = json.loads(result.stdout)["units"][0]
+        self.assertNotIn("dispatch_hint", row)
+        self.assertEqual(row["shape"], "agent-fanout")
+
     def test_split_review_children_gate_all_readers(self):
         plan = unitmap.normalize({"clauses": ["C1"], "units": [
             unit("S0", ["source"], ["seed"]),
-            unit("S1", ["source"], ["draft", "data"]),
+            unit("S1", ["source"], ["draft", "data"], parent_id=None),
             unit("S2", ["draft", "seed"], ["published"], ["S1", "S0"]),
             unit("S3", ["data"], ["report"], ["S1"]),
             unit("S4", ["source"], ["unrelated"]),

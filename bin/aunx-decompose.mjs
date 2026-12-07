@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Install the Decompose skill into agent skills folders, or run its checker.
-import { cpSync, existsSync, readFileSync, rmSync } from 'node:fs';
+import { cpSync, lstatSync, mkdirSync, readFileSync, renameSync, rmSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -30,9 +30,62 @@ Usage:
       Repeat --agent to select several agents; all selects all eight.
       --force replaces an existing copy at each destination.
       Existing copies are left unchanged otherwise; other installs continue.
+      Copilot user installs honor COPILOT_HOME.
   npx aunx-decompose check <args>
       Run the checker (Python 3.8+), for example: check --plan plan.json
   npx aunx-decompose --version | --help`;
+
+function installSkill(dest, force) {
+  const parent = dirname(dest);
+  const staging = join(parent, '.decompose-install');
+  const replacement = join(staging, 'replacement');
+  const previous = join(staging, 'previous');
+  mkdirSync(parent, { recursive: true });
+  try {
+    mkdirSync(staging);
+  } catch (error) {
+    if (error.code === 'EEXIST') {
+      throw new Error(`Another install is active or was interrupted. Check ${staging} before retrying.`);
+    }
+    throw error;
+  }
+
+  let preservePrevious = false;
+  let installError;
+  try {
+    const installed = lstatSync(dest, { throwIfNoEntry: false });
+    if (installed && !force) return false;
+
+    cpSync(skill, replacement, { recursive: true, filter: (src) => !src.includes('__pycache__') });
+    if (installed) renameSync(dest, previous);
+    try {
+      renameSync(replacement, dest);
+    } catch (error) {
+      if (installed) {
+        try {
+          renameSync(previous, dest);
+        } catch (restoreError) {
+          preservePrevious = true;
+          throw new Error(`${error.message}. Could not restore the previous copy: ${restoreError.message}. The previous copy is at ${previous}.`);
+        }
+      }
+      throw error;
+    }
+    return true;
+  } catch (error) {
+    installError = error;
+    throw error;
+  } finally {
+    if (!preservePrevious) {
+      try {
+        rmSync(staging, { recursive: true, force: true });
+      } catch (error) {
+        const earlier = installError ? `${installError.message}. ` : '';
+        throw new Error(`${earlier}Could not clean up ${staging}: ${error.message}`);
+      }
+    }
+  }
+}
 
 function install(args) {
   const selected = new Set();
@@ -62,16 +115,17 @@ function install(args) {
   }
   if (!selected.size) selected.add('claude');
   for (const agent of selected) {
-    const dest = join(project ? process.cwd() : homedir(), agents[agent][project ? 1 : 0], 'decompose');
-    if (existsSync(dest) && !force) {
-      console.error(`${dest} already exists. Rerun with --force to replace it.`);
-      process.exitCode = 1;
-      continue;
-    }
+    const skillsDir = !project && agent === 'copilot' && process.env.COPILOT_HOME
+      ? resolve(process.env.COPILOT_HOME, 'skills')
+      : join(project ? process.cwd() : homedir(), agents[agent][project ? 1 : 0]);
+    const dest = join(skillsDir, 'decompose');
     try {
-      rmSync(dest, { recursive: true, force: true });
-      cpSync(skill, dest, { recursive: true, filter: (src) => !src.includes('__pycache__') });
-      console.log(`Installed Decompose ${version} to ${dest}`);
+      if (installSkill(dest, force)) {
+        console.log(`Installed Decompose ${version} to ${dest}`);
+      } else {
+        console.error(`${dest} already exists. Rerun with --force to replace it.`);
+        process.exitCode = 1;
+      }
     } catch (error) {
       console.error(`Could not install to ${dest}: ${error.message}`);
       process.exitCode = 1;
