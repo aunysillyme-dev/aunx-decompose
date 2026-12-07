@@ -27,19 +27,13 @@ Tests inject faults into temporary, isolated checker fixtures, never the site's 
 
 ## Discovery and deployment preparation
 
-Default mode is a noindex preview with `User-agent: *` and `Disallow: /`. It has no
-sitemap, Markdown twins, llms files, social metadata or sameAs properties. Live mode
-adds all of those at `https://decompose.aunysillyme.dev`. The 404 keeps noindex.
-`build-info.json` records the commit, build time, package version, mode and page count.
-`VERCEL_GIT_COMMIT_SHA` takes precedence over `git rev-parse HEAD`.
+Default mode is a noindex preview with `User-agent: *` and `Disallow: /`. It has no sitemap, Markdown twins, llms files, social metadata or sameAs properties. Passing `--live` adds those for the standalone build; the 404 still keeps noindex. The standalone artifact `website/dist/build-info.json` records the commit, build time, package version, mode and page count. `VERCEL_GIT_COMMIT_SHA` takes precedence over `git rev-parse HEAD`. Inspect that file when verifying an artifact built from this repository, not when verifying the central project page.
 
-Root `vercel.json` has no framework and no install command. It runs both the builder
-and checker, adding `--live` to each only when `SITE_LIVE=1`. Its CSP matches the
-reference resource policy, with additional standard security headers. The build output
-is `website/dist`. The site is served at https://decompose.aunysillyme.dev from a Vercel
-project linked to this repository with production branch `main`, so every push to `main`
-rebuilds it. Compare `/build-info.json` on the site with the pushed commit to confirm a
-deploy. Set `SITE_LIVE=1` only for the intended public deployment. No version or changelog edits in the website are needed for releases.
+Root `vercel.json` has no framework and no install command. Its checked-in build command always runs `node website/build.mjs --live && node website/check.mjs --live` and outputs `website/dist`; it does not consult `SITE_LIVE`. Use the explicit commands above to select the preview or live mode locally.
+
+The public [Decompose project page](https://aunysillyme.dev/projects/decompose/) is served by the central site, not by the standalone builder. The [notification workflow](../.github/workflows/notify-dev-site.yml) requests a central-site rebuild after a published release or a matching tag push, or when a maintainer dispatches it. It skips the request if its deployment hook is not configured. A successful notification is not proof that the central site deployed, and a push to this repository's `main` branch alone does not trigger this notification.
+
+To verify a release update, confirm that the notification sent the request rather than skipping it, check that the corresponding production deployment completed in the central site's deployment history, and then check the expected change on the public project page. The central deployment's source commit identifies the central site, not necessarily the Decompose repository revision. The legacy standalone `/build-info.json` URL redirects to the project page and returns HTML; the central project route has no `build-info.json` endpoint.
 
 ## Assets and trailer handoff
 
