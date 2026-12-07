@@ -8,6 +8,8 @@ for the agent, which fills them by the method in references/picking.md.
 
 from collections import Counter
 import copy
+import hashlib
+import json
 import math
 from pathlib import Path
 import re
@@ -29,14 +31,22 @@ DEFAULTS = {
 }
 NAME = re.compile(r"[A-Za-z0-9_.-]+")
 REQUIRED = ("id", "type", "speed", "clause_ids", "inputs", "outputs", "deps", "paths", "verify")
+PICK_FIELDS = ("context_tokens", "model", "machine", "runner_up", "effort", "note")
 OPTIONAL = ("parent_id", "importance", "is_invalidator", "item_count", "dispatch_hint", "needs",
-            "irreversible", "context_tokens", "model", "machine", "runner_up", "effort", "note")
+            "irreversible", *PICK_FIELDS)
 COMPUTED_PLAN_KEYS = {"advisor", "waves", "critical_path", "coverage", "steps", "patched",
                       "warnings", "questions"}
-COMPUTED_UNIT_KEYS = {"wave", "parallel_group", "downstream_readers", "shape", "shape_reason"}
+COMPUTED_UNIT_KEYS = {"wave", "parallel_group", "downstream_readers", "shape", "shape_reason",
+                      "requested_importance"}
 NEEDS_NUMBERS = ("cpu", "ram_gb", "disk_gb", "minutes")
 NEEDS_FLAGS = ("gpu", "scale_up", "local_only")
-PATCH_OPS = ("split", "cut_edges", "retier", "dispatch", "needs")
+PATCH_FIELDS = {
+    "split": {"id", "into"},
+    "cut_edges": {"from", "to"},
+    "retier": {"id", "type", "speed", "reason"},
+    "dispatch": {"id", "dispatch_hint"},
+    "needs": {"id", "needs"},
+}
 ADVICE_KEYS = {"patch", "granularity", "reframe", "mistakes", "reasons"}
 
 
@@ -96,8 +106,18 @@ def normalize(data):
         raise ValueError("plan needs at least one clause")
     units = data.get("units")
     if isinstance(units, list):
-        units = [{k: v for k, v in unit.items() if k not in COMPUTED_UNIT_KEYS}
-                 if isinstance(unit, dict) else unit for unit in units]
+        clean_units = []
+        for unit in units:
+            if not isinstance(unit, dict):
+                clean_units.append(unit)
+                continue
+            clean_unit = {k: v for k, v in unit.items() if k not in COMPUTED_UNIT_KEYS}
+            if "requested_importance" in unit:
+                clean_unit.pop("importance", None)
+                if unit["requested_importance"] is not None:
+                    clean_unit["importance"] = unit["requested_importance"]
+            clean_units.append(clean_unit)
+        units = clean_units
     return {"ask": data.get("ask", ""), "clauses": clauses, "units": units}
 
 
@@ -156,20 +176,17 @@ def _unit_errors(unit, errors):
         errors.append(ident + ": invalid needs.capabilities")
 
 
-def _ancestors(units):
-    deps = {u["id"]: u["deps"] for u in units}
-    seen = {}
-
-    def walk(ident):
-        if ident not in seen:
-            seen[ident] = set()
-            for dep in deps[ident]:
-                seen[ident] |= {dep} | walk(dep)
-        return seen[ident]
-
-    for ident in deps:
-        walk(ident)
-    return seen
+def _writer_ancestors(waves, writers):
+    ancestors = {}
+    for wave in waves:
+        for unit in wave:
+            upstream = set()
+            for dep in unit["deps"]:
+                upstream.update(ancestors[dep])
+                if dep in writers:
+                    upstream.add(dep)
+            ancestors[unit["id"]] = upstream
+    return ancestors
 
 
 def layers(units):
@@ -255,11 +272,14 @@ def validate(plan, same_path=None, path_inside=None):
     if errors:
         return errors
     try:
-        layers(units)
+        waves = layers(units)
     except ValueError as exc:
         return [str(exc)]
     # Writes: absolute, and disjoint between units that could run at the same time.
-    ancestors = _ancestors(units)
+    writers = {unit["id"] for unit in units if unit["paths"]}
+    if not writers:
+        return errors
+    ancestors = _writer_ancestors(waves, writers)
     writes = []
     for unit in units:
         for path in unit["paths"]:
@@ -319,7 +339,16 @@ def _critical_path(units, waves):
     return result
 
 
-def compute(plan, limits):
+def _review_fingerprint(plan, limits):
+    """Bind the local review record to the map structure and planning settings."""
+    units = [{key: value for key, value in unit.items() if key not in PICK_FIELDS}
+             for unit in sorted(plan["units"], key=lambda unit: unit["id"])]
+    review_inputs = {"ask": plan["ask"], "clauses": plan["clauses"], "units": units, "limits": limits}
+    encoded = json.dumps(review_inputs, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()
+
+
+def compute(plan, limits, *, patch_applied=False, reviewed_plan=None):
     """Add waves, groups, readers, importance, shapes, the advisor gate and coverage."""
     units = copy.deepcopy(plan["units"])
     readers = Counter(dep for u in units for dep in set(u["deps"]))
@@ -328,16 +357,17 @@ def compute(plan, limits):
     for index, wave in enumerate(waves):
         wave.sort(key=lambda u: (not u.get("is_invalidator", False), -readers[u["id"]], u["id"]))
         group = "W%d" % index if len(wave) >= 2 else None
-        # A shape is chosen per step inside the wave: one step's sibling substeps share it.
+        # Siblings share a shape unless a hint or batch assigns a unit separately.
         siblings = {}
         for unit in wave:
-            siblings.setdefault(unit.get("parent_id") or unit["id"], []).append(unit)
+            if not unit.get("dispatch_hint") and unit.get("item_count", 1) == 1:
+                siblings.setdefault(top(unit), []).append(unit)
         shapes = {key: _shape(members, limits) for key, members in siblings.items()}
         for unit in wave:
-            wave_shape = shapes[unit.get("parent_id") or unit["id"]]
             unit["wave"] = index
             unit["parallel_group"] = group
             unit["downstream_readers"] = readers[unit["id"]]
+            unit["requested_importance"] = unit.get("importance")
             stated = unit.get("importance", "medium")
             floor = ("high" if readers[unit["id"]] >= limits["high_importance_readers"] else
                      "medium" if readers[unit["id"]] >= 1 else "low")
@@ -347,9 +377,9 @@ def compute(plan, limits):
             elif unit.get("item_count", 1) > 1:
                 unit["shape"], unit["shape_reason"] = _shape([unit], limits)
             else:
-                unit["shape"], unit["shape_reason"] = wave_shape
+                unit["shape"], unit["shape_reason"] = shapes[top(unit)]
         writers = [u for u in wave if u["paths"] and u["shape"] == "single"
-                   and not u.get("dispatch_hint")]
+                   and not u.get("dispatch_hint") and u.get("item_count", 1) == 1]
         if len({top(u) for u in writers}) >= 2:
             for unit in writers:
                 unit["shape"] = "split-worktrees"
@@ -402,14 +432,19 @@ def compute(plan, limits):
     warnings = ["%s: orphan output %s has no reader" % (u["id"], output)
                 for u in ordered if readers[u["id"]]
                 for output in u["outputs"] if output not in inputs]
-    if reasons and not any(u.get("is_invalidator") for u in ordered):
+    advisor = {"required": bool(reasons), "reasons": reasons}
+    if patch_applied or isinstance(reviewed_plan, str):
+        fingerprint = _review_fingerprint(plan, limits)
+        if patch_applied or reviewed_plan == fingerprint:
+            advisor.update(required=False, reviewed_plan=fingerprint)
+    if advisor["required"] and not any(u.get("is_invalidator") for u in ordered):
         warnings.append("No invalidator: advisor review is REQUIRED for " + "; ".join(reasons))
     coverage = {c: [u["id"] for u in ordered if c in u["clause_ids"]] for c in plan["clauses"]}
     return {
         "units": ordered,
         "waves": [[u["id"] for u in wave] for wave in waves],
         "critical_path": critical_path,
-        "advisor": {"required": bool(reasons), "reasons": reasons},
+        "advisor": advisor,
         "warnings": warnings,
         "questions": questions,
         "coverage": coverage,
@@ -432,6 +467,8 @@ def table(plan, result, patched=False):
     if patched:
         out.append("Advisor review: patch applied; gate reasons on the patched map: " +
                    ("; ".join(gate["reasons"]) or "none"))
+    elif gate.get("reviewed_plan"):
+        out.append("Advisor review: patch previously applied to this map")
     else:
         out.append("Advisor review: " + ("REQUIRED before picks (" + "; ".join(gate["reasons"]) + ")"
                                          if gate["required"] else "not required"))
@@ -467,18 +504,24 @@ def apply_patch(plan, advice):
         patch = advice["patch"]
     else:
         patch = advice
-    if not isinstance(patch, dict) or set(patch) - set(PATCH_OPS):
-        raise ValueError("patch ops are " + ", ".join(PATCH_OPS) +
+    if not isinstance(patch, dict) or set(patch) - set(PATCH_FIELDS):
+        raise ValueError("patch ops are " + ", ".join(PATCH_FIELDS) +
                          "; a missing edge cannot be patched, so rebuild the map")
-    for op in PATCH_OPS:
+    for op, fields in PATCH_FIELDS.items():
         if not isinstance(patch.get(op, []), list) or not all(
                 isinstance(item, dict) for item in patch.get(op, [])):
             raise ValueError(op + ": expected a list of objects")
+        for item in patch.get(op, []):
+            extra = set(item) - fields
+            if extra:
+                raise ValueError(op + ": unknown field " + sorted(extra)[0])
     new = copy.deepcopy(plan)
     units = new["units"]
     index = lambda ident: next((i for i, u in enumerate(units) if u.get("id") == ident), None)
 
     def find(ident, op):
+        if not isinstance(ident, str) or not NAME.fullmatch(ident):
+            raise ValueError(op + ": expected a valid unit id")
         i = index(ident)
         if i is None:
             raise ValueError(op + ": unknown unit " + str(ident))
@@ -487,7 +530,7 @@ def apply_patch(plan, advice):
     for op in patch.get("split", []):
         parent = find(op.get("id"), "split")
         children = op.get("into")
-        if set(op) - {"id", "into"} or not isinstance(children, list) or len(children) < 2:
+        if not isinstance(children, list) or len(children) < 2:
             raise ValueError("split: give id and at least two children in into")
         root = parent.get("parent_id") or parent["id"]
         made = []
@@ -500,8 +543,14 @@ def apply_patch(plan, advice):
                 raise ValueError("split: " + child["id"] + " needs its own outputs")
             row = {k: copy.deepcopy(v) for k, v in parent.items() if k not in ("id", "outputs", "paths")}
             row.update(copy.deepcopy(child))
+            if child.get("parent_id") not in (None, root):
+                raise ValueError("split: " + child["id"] + " must use parent_id " + root)
             row["parent_id"] = root
             row.setdefault("paths", [])
+            errors = []
+            _unit_errors(row, errors)
+            if errors:
+                raise ValueError("split: " + "; ".join(errors))
             made.append(row)
         if sorted(p for c in made for p in c["paths"]) != sorted(parent["paths"]):
             raise ValueError("split: child paths must partition the parent's paths exactly")
@@ -528,13 +577,25 @@ def apply_patch(plan, advice):
         unit = find(op.get("id"), "retier")
         if not set(op) & {"type", "speed"}:
             raise ValueError("retier: give type or speed")
-        if op.get("speed") == "frontier" and not str(op.get("reason", "")).strip():
+        reason = op.get("reason", "")
+        if not isinstance(reason, str):
+            raise ValueError("retier: reason must be a string")
+        if op.get("speed") == "frontier" and not reason.strip():
             raise ValueError("retier: frontier needs a reason")
         for key in ("type", "speed"):
             if key in op:
                 unit[key] = op[key]
     for op in patch.get("dispatch", []):
-        find(op.get("id"), "dispatch")["dispatch_hint"] = op.get("dispatch_hint")
+        unit = find(op.get("id"), "dispatch")
+        if "dispatch_hint" not in op:
+            raise ValueError("dispatch: give dispatch_hint or null to clear it")
+        hint = op["dispatch_hint"]
+        if hint is None:
+            unit.pop("dispatch_hint", None)
+        elif hint in SHAPES:
+            unit["dispatch_hint"] = hint
+        else:
+            raise ValueError("dispatch: unknown dispatch_hint " + str(hint))
     for op in patch.get("needs", []):
         unit = find(op.get("id"), "needs")
         if not isinstance(op.get("needs"), dict):

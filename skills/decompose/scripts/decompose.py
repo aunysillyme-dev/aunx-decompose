@@ -22,8 +22,13 @@ try:
 except ImportError:
     fcntl = None
 
-PLUGIN_ROOT = Path(__file__).resolve().parents[3]
-RECIPES = Path(__file__).resolve().parents[1] / "recipes.json"
+SKILL_ROOT = Path(__file__).resolve().parents[1]
+_package_root = SKILL_ROOT.parent.parent
+# Skill-only installs have the same skills/decompose layout as a package.
+PLUGIN_ROOT = SKILL_ROOT
+if SKILL_ROOT.parent.name == "skills" and (_package_root / "bin/aunx-decompose.mjs").is_file():
+    PLUGIN_ROOT = _package_root
+RECIPES = SKILL_ROOT / "recipes.json"
 KINDS = {"frame", "code", "test-run", "audit-needed", "pr", "reproduce",
          "search", "fetch", "extract", "synthesize", "read", "audit"}
 WRITE_KINDS = {"code", "pr"}
@@ -395,23 +400,30 @@ def main(argv=None):
         parser.error("--apply-patch and --json require --plan")
     try:
         if args.plan:
-            plan = unitmap.normalize(json.loads(Path(args.plan).read_text(encoding="utf-8")))
+            source = json.loads(Path(args.plan).read_text(encoding="utf-8"))
+            plan = unitmap.normalize(source)
             errors = unitmap.validate(plan, same_path, path_inside)
             if errors:
                 raise ValueError("; ".join(errors))
+            patch_applied = bool(args.apply_patch)
             if args.apply_patch:
                 advice = json.loads(Path(args.apply_patch).read_text(encoding="utf-8"))
-                plan = unitmap.apply_patch(plan, advice)
-                errors = unitmap.validate(plan, same_path, path_inside)
-                if errors:
-                    raise ValueError("patch rejected, map unchanged: " + "; ".join(errors))
+                try:
+                    plan = unitmap.apply_patch(plan, advice)
+                    errors = unitmap.validate(plan, same_path, path_inside)
+                    if errors:
+                        raise ValueError("; ".join(errors))
+                except ValueError as exc:
+                    raise ValueError("patch rejected, map unchanged: " + str(exc)) from exc
             limits = unitmap.defaults(load_recipes().get("plan_defaults"))
-            result = unitmap.compute(plan, limits)
+            advisor = source.get("advisor") if isinstance(source, dict) else None
+            reviewed_plan = advisor.get("reviewed_plan") if isinstance(advisor, dict) else None
+            result = unitmap.compute(plan, limits, patch_applied=patch_applied, reviewed_plan=reviewed_plan)
             if args.json:
                 print(json.dumps({"ask": plan["ask"], "clauses": plan["clauses"],
-                                  "patched": bool(args.apply_patch), **result}, indent=2))
+                                  "patched": patch_applied, **result}, indent=2))
             else:
-                print(unitmap.table(plan, result, patched=bool(args.apply_patch)))
+                print(unitmap.table(plan, result, patched=patch_applied))
             return 0
         if args.validate:
             steps = json.loads(Path(args.validate).read_text(encoding="utf-8"))
