@@ -2,12 +2,16 @@
 // Install the Decompose skill into agent skills folders, or run its checker.
 import { cpSync, lstatSync, mkdirSync, readFileSync, renameSync, rmSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const skill = join(root, 'skills', 'decompose');
+const requiredFiles = [
+  'SKILL.md', 'recipes.json', 'scripts/decompose.py', 'scripts/unitmap.py',
+  'examples/plan.json', 'examples/patch.json', 'references/picking.md',
+];
 const { version } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
 const agents = {
   claude: ['.claude/skills', '.claude/skills'],
@@ -56,7 +60,13 @@ function installSkill(dest, force) {
     const installed = lstatSync(dest, { throwIfNoEntry: false });
     if (installed && !force) return false;
 
-    cpSync(skill, replacement, { recursive: true, filter: (src) => !src.includes('__pycache__') });
+    cpSync(skill, replacement, { recursive: true, filter: (src) => basename(src) !== '__pycache__' });
+    for (const file of requiredFiles) {
+      const entry = lstatSync(join(replacement, file), { throwIfNoEntry: false });
+      if (!entry?.isFile() || !entry.size) {
+        throw new Error(`Incomplete skill package: missing or empty ${file}`);
+      }
+    }
     if (installed) renameSync(dest, previous);
     try {
       renameSync(replacement, dest);

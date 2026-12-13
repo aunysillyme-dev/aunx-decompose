@@ -378,12 +378,20 @@ def compute(plan, limits, *, patch_applied=False, reviewed_plan=None):
                 unit["shape"], unit["shape_reason"] = _shape([unit], limits)
             else:
                 unit["shape"], unit["shape_reason"] = shapes[top(unit)]
-        writers = [u for u in wave if u["paths"] and u["shape"] == "single"
-                   and not u.get("dispatch_hint") and u.get("item_count", 1) == 1]
-        if len({top(u) for u in writers}) >= 2:
+        writers = [u for members in siblings.values() for u in members
+                   if u["paths"] and u["shape"] == "single"]
+        writer_steps = {top(u) for u in writers}
+        if len(writer_steps) >= 2:
             for unit in writers:
                 unit["shape"] = "split-worktrees"
                 unit["shape_reason"] = "%d writers in this wave on disjoint paths" % len(writers)
+            # Moving writers out of a mixed step can make its readers eligible for a batch.
+            for step in writer_steps:
+                remaining = [u for u in siblings[step] if not u["paths"]]
+                if remaining:
+                    shape = _shape(remaining, limits)
+                    for unit in remaining:
+                        unit["shape"], unit["shape_reason"] = shape
     ordered = [u for wave in waves for u in wave]
     critical_path = _critical_path(ordered, waves)
     path_question = ("Critical path %s (%g %s): which edge on it is not a real data edge "
@@ -519,13 +527,19 @@ def apply_patch(plan, advice):
     units = new["units"]
     index = lambda ident: next((i for i, u in enumerate(units) if u.get("id") == ident), None)
 
-    def find(ident, op):
+    def find(ident, op, field="id"):
         if not isinstance(ident, str) or not NAME.fullmatch(ident):
-            raise ValueError(op + ": expected a valid unit id")
+            raise ValueError(op + ": expected a valid unit id for " + field)
         i = index(ident)
         if i is None:
             raise ValueError(op + ": unknown unit " + str(ident))
         return units[i]
+
+    def check_row(row, op):
+        errors = []
+        _unit_errors(row, errors)
+        if errors:
+            raise ValueError(op + ": " + "; ".join(errors))
 
     for op in patch.get("split", []):
         parent = find(op.get("id"), "split")
@@ -534,11 +548,15 @@ def apply_patch(plan, advice):
             raise ValueError("split: give id and at least two children in into")
         root = parent.get("parent_id") or parent["id"]
         made = []
+        child_ids = set()
         for child in children:
             if not isinstance(child, dict) or not isinstance(child.get("id"), str):
                 raise ValueError("split: each child needs an id")
             if not re.fullmatch(re.escape(root) + r"\.\d+", child["id"]) or index(child["id"]) is not None:
                 raise ValueError("split: child ids are new " + root + ".<n> ids")
+            if child["id"] in child_ids:
+                raise ValueError("split: duplicate child id " + child["id"])
+            child_ids.add(child["id"])
             if "outputs" not in child:
                 raise ValueError("split: " + child["id"] + " needs its own outputs")
             row = {k: copy.deepcopy(v) for k, v in parent.items() if k not in ("id", "outputs", "paths")}
@@ -547,10 +565,7 @@ def apply_patch(plan, advice):
                 raise ValueError("split: " + child["id"] + " must use parent_id " + root)
             row["parent_id"] = root
             row.setdefault("paths", [])
-            errors = []
-            _unit_errors(row, errors)
-            if errors:
-                raise ValueError("split: " + "; ".join(errors))
+            check_row(row, "split")
             made.append(row)
         if sorted(p for c in made for p in c["paths"]) != sorted(parent["paths"]):
             raise ValueError("split: child paths must partition the parent's paths exactly")
@@ -568,7 +583,8 @@ def apply_patch(plan, advice):
         at = index(parent["id"])
         units[at:at + 1] = made
     for op in patch.get("cut_edges", []):
-        source, target = find(op.get("from"), "cut_edges"), find(op.get("to"), "cut_edges")
+        source = find(op.get("from"), "cut_edges", "from")
+        target = find(op.get("to"), "cut_edges", "to")
         if source["id"] not in target["deps"]:
             raise ValueError("cut_edges: no edge " + source["id"] + " -> " + target["id"])
         target["deps"].remove(source["id"])
@@ -585,6 +601,7 @@ def apply_patch(plan, advice):
         for key in ("type", "speed"):
             if key in op:
                 unit[key] = op[key]
+        check_row(unit, "retier")
     for op in patch.get("dispatch", []):
         unit = find(op.get("id"), "dispatch")
         if "dispatch_hint" not in op:
@@ -601,4 +618,5 @@ def apply_patch(plan, advice):
         if not isinstance(op.get("needs"), dict):
             raise ValueError("needs: give a needs object")
         unit.setdefault("needs", {}).update(op["needs"])
+        check_row(unit, "needs")
     return new

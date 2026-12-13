@@ -163,6 +163,16 @@ class MultiAgentTests(unittest.TestCase):
         self.assertIn("outside the plugin directory", result.stderr)
         self.assertFalse(internal_store.exists())
 
+    def test_plugin_without_npm_wrapper_rejects_internal_recipes(self):
+        plugin = self.project / "plugin"
+        shutil.copytree(ROOT / "skills", plugin / "skills")
+        shutil.copytree(ROOT / ".claude-plugin", plugin / ".claude-plugin")
+        skill = plugin / "skills/decompose"
+        result = self.run_installed_checker(skill, "--plan", skill / "examples/plan.json",
+                                            DECOMPOSE_RECIPES=str(plugin / "recipes.json"))
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn("outside the plugin directory", result.stderr)
+
     def test_copilot_user_install_uses_configured_home(self):
         profile = Path(self.temp.name) / "custom copilot"
         result = self.run_cli("install", "--agent", "copilot", COPILOT_HOME=str(profile))
@@ -265,6 +275,21 @@ class MultiAgentTests(unittest.TestCase):
         result = self.run_cli("install", "--agent", "codex", "--project", "--force")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertFalse((dest / "old.txt").exists())
+
+    def test_incomplete_package_cannot_replace_a_working_install(self):
+        self.assertEqual(self.run_cli("install").returncode, 0)
+        dest = self.home / AGENTS["claude"][0]
+        package = self.project / "package"
+        shutil.copytree(ROOT / "bin", package / "bin")
+        shutil.copy2(ROOT / "package.json", package)
+        shutil.copytree(ROOT / "skills", package / "skills")
+        (package / "skills/decompose/scripts/unitmap.py").unlink()
+        result = self.run_cli("install", "--force", installer=package / "bin" / INSTALLER.name)
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("scripts/unitmap.py", result.stderr)
+        self.assertFalse((dest.parent / ".decompose-install").exists())
+        check = self.run_installed_checker(dest, "--plan", dest / "examples/plan.json")
+        self.assertEqual(check.returncode, 0, check.stderr)
 
     def test_failed_restore_retains_the_previous_copy_and_reports_its_path(self):
         result = self.run_cli("install", "--agent", "codex", "--project")

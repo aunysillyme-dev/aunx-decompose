@@ -26,7 +26,10 @@ SKILL_ROOT = Path(__file__).resolve().parents[1]
 _package_root = SKILL_ROOT.parent.parent
 # Skill-only installs have the same skills/decompose layout as a package.
 PLUGIN_ROOT = SKILL_ROOT
-if SKILL_ROOT.parent.name == "skills" and (_package_root / "bin/aunx-decompose.mjs").is_file():
+if SKILL_ROOT.parent.name == "skills" and any(
+        (_package_root / marker).is_file() for marker in
+        ("bin/aunx-decompose.mjs", ".claude-plugin/plugin.json", ".codex-plugin/plugin.json",
+         ".cursor-plugin/plugin.json", "gemini-extension.json")):
     PLUGIN_ROOT = _package_root
 RECIPES = SKILL_ROOT / "recipes.json"
 KINDS = {"frame", "code", "test-run", "audit-needed", "pr", "reproduce",

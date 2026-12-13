@@ -158,6 +158,22 @@ class UnitMapRegressionTests(unittest.TestCase):
         self.assertIn("N=10", rows["T.1"]["shape_reason"])
         self.assertEqual(rows["T.2"]["shape"], "single")
 
+    def test_dispatch_recomputes_readers_after_writers_move_to_worktrees(self):
+        path = Path(self.temp.name)
+        plan = unitmap.normalize({"clauses": ["C1"], "units": [
+            unit("S.1", ["source"], ["one"], parent_id="S", type="coding", paths=[str(path / "one")]),
+            unit("S.2", ["source"], ["two"], parent_id="S"),
+            unit("S.3", ["source"], ["three"], parent_id="S"),
+            unit("T", ["source"], ["four"], type="coding", paths=[str(path / "four")]),
+        ]})
+        self.assertEqual(unitmap.validate(plan, decompose.same_path, decompose.path_inside), [])
+        rows = {row["id"]: row for row in unitmap.compute(plan, unitmap.defaults())["units"]}
+        for ident in ("S.1", "T"):
+            self.assertEqual(rows[ident]["shape"], "split-worktrees")
+        for ident in ("S.2", "S.3"):
+            self.assertEqual(rows[ident]["shape"], "bulk-prompt")
+            self.assertIn("N=2 ", rows[ident]["shape_reason"])
+
     def test_deep_graph_validation_is_independent_of_input_order(self):
         path = str(Path(self.temp.name) / "shared-output")
         length = 1100
@@ -189,6 +205,14 @@ class UnitMapRegressionTests(unittest.TestCase):
             ({"dispatch": [{"id": "S1"}]}, "dispatch: give dispatch_hint"),
             ({"dispatch": [{"id": "S1", "dispatch_hint": ["single"]}]}, "dispatch: unknown dispatch_hint"),
             ({"retier": [{"id": "S1", "speed": "frontier", "reason": None}]}, "retier: reason must be a string"),
+            ({"retier": [{"id": "S1", "speed": []}, {"id": "S1", "speed": "standard"}]},
+             "retier: S1: unknown speed"),
+            ({"needs": [{"id": "S1", "needs": {"gpu": "yes"}}, {"id": "S1", "needs": {"gpu": False}}]},
+             "needs: S1: invalid needs.gpu"),
+            ({"cut_edges": [{"from": "S1"}]}, "cut_edges: expected a valid unit id for to"),
+            ({"split": [{"id": "S4", "into": [
+                {"id": "S4.1", "outputs": ["recommendation.md"]}, {"id": "S4.1", "outputs": ["check"]},
+            ]}]}, "split: duplicate child id S4.1"),
         ]
         for advice, message in cases:
             with self.subTest(message=message):

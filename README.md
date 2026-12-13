@@ -11,7 +11,7 @@
 
 ![A 14-second tour of Decompose: the ask split into clauses, units grouped into parallel waves by real data edges, the checker printing PLAN valid with the advisor gate and critical path, the checks that reject bad plans, and the closing card with the npm install command.](https://raw.githubusercontent.com/aunysillyme-dev/aunx-decompose/main/docs/aunx-decompose-trailer.gif)
 
-Decompose is a plugin and agent skill that breaks a task into the smallest units that can each be checked, and shows which units can run at the same time. It installs in Claude Code, Codex CLI, Gemini CLI, Cursor, GitHub Copilot CLI, OpenCode, Qwen Code and Hermes Agent. Your agent writes the plan. A Python helper that uses only the standard library checks it. Python 3.8+ is enough. No API keys or Python packages needed.
+Decompose is a plugin and agent skill that breaks a task into the smallest units that can each be checked, and shows which units can run at the same time. It installs in Claude Code, Codex CLI, Gemini CLI, Antigravity, Cursor, GitHub Copilot CLI, OpenCode, Qwen Code and Hermes Agent. Your agent writes the plan. A Python helper that uses only the standard library checks it. Python 3.8+ is enough. No API keys or Python packages needed.
 
 Version 0.2.0 adds **unit maps**, a fuller planning method:
 
@@ -59,7 +59,7 @@ One repository, one skill, a wrapper for each agent. Pick yours:
 | Cursor | `cursor-agent plugin marketplace add https://github.com/aunysillyme-dev/aunx-decompose`, then install it from Customize, Plugins |
 | OpenCode | `npx aunx-decompose install --agent opencode` |
 | Qwen Code | `npx aunx-decompose install --agent qwen` |
-| Hermes Agent | `hermes plugins install aunx-decompose` then `hermes plugins enable aunx-decompose` — [listed in the Hermes plugin catalog](https://hermes-agent.nousresearch.com/marketplace/aunx-decompose) |
+| Hermes Agent | `hermes plugins install aunx-decompose` then `hermes plugins enable aunx-decompose` ([listed in the Hermes plugin catalog](https://hermes-agent.nousresearch.com/marketplace/aunx-decompose)) |
 
 ### Skill only, from npm
 
@@ -80,9 +80,10 @@ npx aunx-decompose install --agent all
 | `claude` | `~/.claude/skills` | `.claude/skills` |
 | `codex` | `~/.agents/skills` | `.agents/skills` |
 | `gemini` | `~/.gemini/skills` | `.gemini/skills` |
+| `antigravity` (0.4.0+) | `~/.gemini/config/skills` | `.agent/skills` |
 | `cursor` | `~/.cursor/skills` | `.cursor/skills` |
 | `opencode` | `~/.config/opencode/skills` | `.opencode/skills` |
-| `copilot` | `~/.copilot/skills` | `.github/skills` |
+| `copilot` | `$COPILOT_HOME/skills` (0.4.0+), otherwise `~/.copilot/skills` | `.github/skills` |
 | `qwen` | `~/.qwen/skills` | `.qwen/skills` |
 
 - `--force` replaces an existing copy.
@@ -90,7 +91,7 @@ npx aunx-decompose install --agent all
 
 Antigravity support, the `COPILOT_HOME` override for Copilot user installs, and rollback after a failed forced reinstall start in 0.4.0. Check the [published npm version](https://www.npmjs.com/package/aunx-decompose) before using these features through `npx`.
 
-To install for Antigravity from a checkout that has 0.4.0, run `node bin/aunx-decompose.mjs install --agent antigravity`. It installs into `~/.gemini/config/skills`, or into `.agent/skills` with `--project`.
+For Antigravity, run `npx aunx-decompose install --agent antigravity` with npm package 0.4.0 or later. If npm still lists an older version, run `node bin/aunx-decompose.mjs install --agent antigravity` from this checkout.
 
 ### From skills.sh
 
@@ -149,7 +150,8 @@ Clause coverage:
 
 - The advisor gate fired because S1 is read by three units.
 - The bundled `patch.json` is a sample review: it splits S4 into a draft and a citation check. Apply it with `--apply-patch skills/decompose/examples/patch.json`.
-- Add `--json` for machine-readable output.
+- Save the reviewed plan with `--json`. Add model and machine picks to that file, then run `--plan` on it again without reapplying the patch. A change to the plan structure or planning settings triggers a fresh review check.
+- In saved JSON, edit `requested_importance` to set a minimum or use `null` to clear it. The checker recalculates `importance` from the request and reader count.
 - The model, machine and runner-up columns stay empty until you pick them by the method in [references/picking.md](skills/decompose/references/picking.md).
 
 Unit map exit codes:
@@ -334,7 +336,7 @@ Recipes:
 
 ### Which agents does it support?
 
-- Claude Code, Codex CLI, Gemini CLI, Cursor and GitHub Copilot CLI as a plugin or extension, and OpenCode and Qwen Code as a skill.
+- Claude Code, Codex CLI, Gemini CLI, Cursor and GitHub Copilot CLI as a plugin or extension, and Antigravity (0.4.0+), OpenCode and Qwen Code as a skill.
 - Hermes Agent packaging is included, and it is [listed in the Hermes plugin catalog](https://hermes-agent.nousresearch.com/marketplace/aunx-decompose).
 - Any other agent that reads SKILL.md files and can run Python 3.8 can use the skill too.
 - The Claude Code, Codex CLI, Gemini CLI and Copilot CLI packages are installed and checked with each agent's own CLI.
@@ -343,7 +345,7 @@ Recipes:
 ### How do I install it with npm or skills.sh?
 
 - Run `npx aunx-decompose install` to copy the skill to `~/.claude/skills/decompose`.
-- Add `--agent <name>` for Codex, Gemini CLI, Cursor, OpenCode, Copilot CLI or Qwen Code.
+- Add `--agent <name>` for Codex, Gemini CLI, Antigravity (0.4.0+), Cursor, OpenCode, Copilot CLI or Qwen Code.
 - Or run `npx skills add aunysillyme-dev/aunx-skills --skill decompose` to install it from skills.sh into the agent you pick.
 - The npm release and shared marketplace carry their own versions. For changes on this branch, install from a checkout using `node bin/aunx-decompose.mjs install`.
 
@@ -368,7 +370,7 @@ gemini extensions validate .
 
 For local use without a marketplace install, launch `claude --plugin-dir .` from the repository root.
 
-Before publishing a release, run `bash tests/smoke-npm-package.sh` to verify the package contents, install targets, and task-card options. Align the version and payload in the [shared marketplace](https://github.com/aunysillyme-dev/aunx-skills/tree/main/plugins/aunx-decompose), then verify the published npm version and marketplace install.
+Before publishing a release, run `bash tests/smoke-npm-package.sh` to verify the package contents, install targets, and task-card options. Align the version and payload in the [shared marketplace](https://github.com/aunysillyme-dev/aunx-skills/tree/main/plugins/aunx-decompose), then verify the marketplace install. To test the public npm package against this checkout, run `npm pack aunx-decompose@latest` and pass the resulting tarball path to `bash tests/smoke-npm-package.sh`.
 
 <img src="docs/readme/divider.svg" alt="Green section divider" width="960">
 
