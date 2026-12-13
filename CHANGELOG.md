@@ -1,9 +1,9 @@
 # Changelog
 
-## 0.4.0 (unreleased)
+## 0.4.0
 
-- Breaking: the `ship` step kind is now `pr` (push the branch, open the pull request, merge it after review, pull main), and the card flag `ship: no` is now `pr: no`; a card that still sets `ship` is refused with an error. `push: no` still drops the step. Saved recipes and maps that name `ship` need the new kind.
-- The source installer supports Antigravity and honors `COPILOT_HOME` for Copilot user installs. A failed forced reinstall preserves the existing skill.
+- **Breaking change for task cards and saved plans.** Rename the `ship` step to `pr` in recipes and maps. Replace `ship: no` with `pr: no` on task cards. The checker rejects the old flag. Use `push: no` to skip the step across versions.
+- The installer supports Antigravity and honors `COPILOT_HOME` for Copilot user installs. A failed forced reinstall preserves the existing skill.
 - The installed helper resolves its path and default recipe store from a clean skill-only installation.
 - Advisor patch validation reports malformed operations, and dispatch counts only units in the selected group. Deep dependency graphs validate in either row order.
 - JSON output preserves an applied advisor review across picks-only edits and separates requested importance from the computed value.
