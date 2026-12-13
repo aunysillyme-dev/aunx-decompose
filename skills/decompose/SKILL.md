@@ -8,10 +8,21 @@ description: Split a task into the smallest checkable units, tag each with a typ
 Turn the user's task into explicit steps. This skill plans work; it does not
 execute the planned steps or grant permission to ship changes.
 
-The commands below reach the helper through `${CLAUDE_PLUGIN_ROOT}`, which the
-plugin sets under Claude Code and Hermes. Under any other agent, or with a
-skill-only install (with `npx skills add` or `npx aunx-decompose install`), start
-every command with `CLAUDE_PLUGIN_ROOT="<folder holding this SKILL.md>/../.."`.
+Set the helper path in its own shell statement before running the commands
+below. The Claude Code and Hermes plugins provide `CLAUDE_PLUGIN_ROOT`:
+
+```bash
+decompose_helper="${CLAUDE_PLUGIN_ROOT}/skills/decompose/scripts/decompose.py"
+```
+
+For a skill-only install or an agent without that variable, use the absolute
+path to `scripts/decompose.py` inside the folder holding this `SKILL.md`:
+
+```bash
+decompose_helper="/absolute/path/to/decompose/scripts/decompose.py"
+```
+
+Repeat the assignment before the first command in any fresh shell.
 
 There are two forms. A **step plan** is a short list of steps with kinds, for
 simple tasks. A **unit map** is the full method below: the smallest units,
@@ -60,7 +71,7 @@ could run on different models or machines at once.
 2. Run:
 
    ```bash
-   python3 "${CLAUDE_PLUGIN_ROOT}/skills/decompose/scripts/decompose.py" --validate "$steps_file"
+   python3 "$decompose_helper" --validate "$steps_file"
    ```
 
 3. Fix every printed error and repeat validation until it exits 0. Exit 2
@@ -71,7 +82,7 @@ could run on different models or machines at once.
    the dependency cycle and write-path overlap checks passed:
 
    ```bash
-   python3 "${CLAUDE_PLUGIN_ROOT}/skills/decompose/scripts/decompose.py" --validate "$steps_file" --waves
+   python3 "$decompose_helper" --validate "$steps_file" --waves
    ```
 
    Output is a JSON array of waves, each containing full step objects. Steps
@@ -81,7 +92,7 @@ could run on different models or machines at once.
 5. Optionally save validated steps for reuse:
 
    ```bash
-   python3 "${CLAUDE_PLUGIN_ROOT}/skills/decompose/scripts/decompose.py" --validate "$steps_file" --save-recipe NAME
+   python3 "$decompose_helper" --validate "$steps_file" --save-recipe NAME
    ```
 
    Names use letters, digits, dots, underscores, or hyphens and must be new.
@@ -96,8 +107,8 @@ could run on different models or machines at once.
 For a Markdown card, run:
 
 ```bash
-python3 "${CLAUDE_PLUGIN_ROOT}/skills/decompose/scripts/decompose.py" CARD.md
-python3 "${CLAUDE_PLUGIN_ROOT}/skills/decompose/scripts/decompose.py" CARD.md --waves
+python3 "$decompose_helper" CARD.md
+python3 "$decompose_helper" CARD.md --waves
 ```
 
 Cards start with flat frontmatter, for example:
@@ -166,7 +177,9 @@ can; the rest are yours to apply.
    same time, on different models from the same class and on different
    machines. `downstream_readers` counts the units that read a unit's output.
    Importance rises with it: at least `medium` with one reader, `high` with
-   three or more.
+   three or more. Set `importance` in a source map to request a minimum.
+   In saved checker JSON, `importance` shows the computed value and
+   `requested_importance` carries the request, or `null` if it was omitted.
 
 6. **Choose a dispatch shape per group.** Each step's units inside a wave get
    one shape, first match wins:
@@ -180,7 +193,9 @@ can; the rest are yours to apply.
    | `subagents` | 4 or more units handed to one agent that spawns its own subagents |
 
    The thresholds are defaults, not measurements. Tune them in `plan_defaults`
-   in your user recipe store. `dispatch_hint` on a unit overrides the rule.
+   in your user recipe store. A `dispatch_hint` overrides its unit's shape.
+   Hinted units and batches with `item_count` greater than one are dispatched
+   separately from their siblings.
 
 7. **Run the advisor gate before any pick.** The map needs an independent
    review when it has more than 5 steps, 12 or more units, a nearly serial
@@ -194,8 +209,10 @@ can; the rest are yours to apply.
    gate. The reviewer runs on a different model family from the one that
    wrote the map. Patch operations are `split`,
    `cut_edges`, `retier`, `dispatch` and `needs`. A missing edge cannot be
-   patched: rebuild the map. Apply the patch with `--apply-patch`; it is all
-   or nothing.
+   patched: rebuild the map. Apply the patch with `--apply-patch`. The
+   checker rejects the entire patch if any operation fails. An advisor can
+   return an empty patch (`{}`) when the review finds no changes are needed.
+   A `dispatch` operation can use `"dispatch_hint": null` to clear an override.
 
 8. **Pick a model and a machine per unit.** Follow
    [references/picking.md](references/picking.md): type first, then speed,
@@ -235,20 +252,23 @@ same time must not write overlapping paths; units ordered by a dependency may.
 Check and print the plan:
 
 ```bash
-python3 "${CLAUDE_PLUGIN_ROOT}/skills/decompose/scripts/decompose.py" --plan "$plan_file"
-python3 "${CLAUDE_PLUGIN_ROOT}/skills/decompose/scripts/decompose.py" --plan "$plan_file" --json
+python3 "$decompose_helper" --plan "$plan_file"
+python3 "$decompose_helper" --plan "$plan_file" --json
 ```
 
 Exit 0 prints the plan; exit 2 lists every error. `Warnings` never change the
 exit code: an output no unit reads (outputs of the final units are exempt), or
 a map that needs the advisor but has no invalidator. Save the `--json` output,
-add your picks to it and run `--plan` on it again: computed fields are dropped
-on load. When the output says
+add your picks to it and run `--plan` on it again. The checker recalculates
+derived fields on load. An applied patch records `advisor.reviewed_plan` in
+the JSON, so the checker keeps the review when you add picks. Edits to the
+ask, clauses, plan units apart from picks, or planning settings require the
+checker to evaluate the advisor gate afresh. When the output says
 `Advisor review: REQUIRED`, get the review, write its JSON to a new file in
 the same temporary directory, and apply it:
 
 ```bash
-python3 "${CLAUDE_PLUGIN_ROOT}/skills/decompose/scripts/decompose.py" --plan "$plan_file" --apply-patch "$steps_dir/advice.json"
+python3 "$decompose_helper" --plan "$plan_file" --apply-patch "$steps_dir/advice.json"
 ```
 
 A worked map and patch ship in [examples/](examples/). Plan and patch contents

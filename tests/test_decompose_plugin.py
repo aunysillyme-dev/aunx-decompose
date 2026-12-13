@@ -569,7 +569,9 @@ class DecomposeTests(unittest.TestCase):
                 existing.write_text("user data")
                 env = dict(os.environ, TMPDIR=str(directory),
                            CLAUDE_PLUGIN_ROOT=str(decompose.PLUGIN_ROOT))
-                script = setup[0] + '\ncat > "$steps_file" <<\'STEPS\'\n' + json.dumps(
+                helper_setup = next((block for block in blocks
+                                     if block.startswith('decompose_helper="${CLAUDE_PLUGIN_ROOT}/')), "")
+                script = helper_setup + setup[0] + '\ncat > "$steps_file" <<\'STEPS\'\n' + json.dumps(
                     self.steps) + "\nSTEPS\n" + "\n".join(commands) + '\nprintf "%s\\n" "$steps_file"\n'
                 result = subprocess.run(["bash", "-eu", "-c", script], cwd=directory,
                                         env=env, capture_output=True, text=True)

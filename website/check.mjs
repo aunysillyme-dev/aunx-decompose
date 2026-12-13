@@ -58,7 +58,7 @@ function filesAt(root, prefix = '') {
 export function expectedFiles(live = false) {
   return [...pages.map(page => pageFile(page.route)), '404.html', 'favicon.ico', 'robots.txt', 'build-info.json',
     ...assets.map(asset => `assets/${asset}`),
-    ...(live ? ['AGENTS.md', 'agents.md', 'sitemap.xml', 'llms.txt', 'llms-full.txt', ...pages.map(page => twinFile(page.route))] : []),
+    ...(live ? ['AGENTS.md', 'sitemap.xml', 'llms.txt', 'llms-full.txt', ...pages.map(page => twinFile(page.route))] : []),
   ].sort();
 }
 
