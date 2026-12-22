@@ -229,6 +229,8 @@ def validate(plan, same_path=None, path_inside=None):
             continue
         if not unit["id"].startswith(parent + "."):
             errors.append(unit["id"] + ": a substep id starts with its parent id and a dot")
+        elif unit["id"] == parent + "." or unit["id"].count(".") > 1:
+            errors.append(unit["id"] + ": a substep needs one nonempty name after the parent")
         if parent in by_id:
             errors.append(unit["id"] + ": parent " + parent + " is structural; remove its row once split")
         if parent.count(".") or any(other.get("id") == parent and other.get("parent_id")
