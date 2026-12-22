@@ -665,6 +665,15 @@ class UnitMapTests(unittest.TestCase):
         self.assertIn("S1.1: parent S1 is structural; remove its row once split", errors)
         self.assertIn("T2: a substep id starts with its parent id and a dot", errors)
 
+    def test_substep_has_one_nonempty_name_after_parent(self):
+        for ident, valid in (("S.", False), ("S.1.2", False), ("S.1", True), ("S.read", True)):
+            with self.subTest(ident=ident):
+                result = self.run_plan({"clauses": ["C1"], "units": [
+                    unit(ident, ["x"], ["y"], parent_id="S")]})
+                self.assertEqual(result.returncode, 0 if valid else 2, result.stderr)
+                if not valid:
+                    self.assertIn("substep", result.stderr)
+
     def test_concurrent_writes_rejected_ordered_writes_allowed(self):
         target = str(Path(self.temp.name) / "out.txt")
         parallel = [unit("a", ["x"], ["a-out"], paths=[target]), unit("b", ["x"], ["b-out"], paths=[target])]
