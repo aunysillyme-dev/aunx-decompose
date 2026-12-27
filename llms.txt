@@ -1,0 +1,20 @@
+# Decompose (aunx-decompose)
+
+> Split tasks into checkable units and parallel waves for Claude Code, Codex, Gemini CLI, Cursor, Antigravity, OpenCode, Copilot CLI, Qwen Code, and Hermes. Includes a Python validator that rejects dependency cycles, false data edges, uncovered clauses, and write-path conflicts.
+
+Install: `npx aunx-decompose` or `npx skills add aunysillyme-dev/aunx-skills --skill decompose`
+
+## Overview
+
+- [README](https://github.com/aunysillyme-dev/aunx-decompose/blob/main/README.md): Full guide, install commands for 9 coding agents, unit map example, step plan example, and FAQ.
+- [Product site](https://decompose.aunysillyme.dev): Live documentation and interactive overview.
+- [npm package](https://www.npmjs.com/package/aunx-decompose): Published CLI and skill installer (`aunx-decompose`).
+- [Changelog](https://github.com/aunysillyme-dev/aunx-decompose/blob/main/CHANGELOG.md): Release history.
+- [Credits](https://github.com/aunysillyme-dev/aunx-decompose/blob/main/CREDITS.md): Upstream references and licenses.
+- [License](https://github.com/aunysillyme-dev/aunx-decompose/blob/main/LICENSE): MIT license.
+
+## Skill and plugin files
+
+- [Decompose SKILL.md](https://github.com/aunysillyme-dev/aunx-decompose/blob/main/skills/decompose/SKILL.md): Portable skill instructions for task decomposition, clause coverage, parallel wave scheduling, and advisor review gates.
+- [CLI installer](https://github.com/aunysillyme-dev/aunx-decompose/blob/main/bin/aunx-decompose.mjs): Node CLI entrypoint (`npx aunx-decompose`).
+- [AGENTS.md](https://github.com/aunysillyme-dev/aunx-decompose/blob/main/AGENTS.md): Instructions for coding agents using or contributing to this repository.
